@@ -10,7 +10,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(\.dismiss) var dismiss
     @State public var qf = PosterFuncs()
-    @State public var wf = WorseFuncs()
+    @State public var wf = d0gFuncs()
     @StateObject private var mgr = Man.shared
     var body: some View {
         NavigationStack{
@@ -33,14 +33,14 @@ struct SettingsView: View {
                     }.disabled(mgr.pbpath.isEmpty)
                     
                     Button("Fetch Path"){
-                        _=wf.containerpath(toget: "com.apple.PosterBoard", skipcheck:true)
+                        _=wf.reachContainers(skipcheck: true)
                     }
                 }
                 Section(header: Text("PosterBoard Settings")){
                     
                     Button("Reset Collections",role: .destructive){
-                        let e = wf.containerpath(toget: "com.apple.PosterBoard") + mgr.pbextension
-                        _=wf.getrw(path: e)
+                        _=wf.reachContainers(skipcheck: true)
+                        let e = mgr.pbpath + mgr.pbextension
                         let dir = URL(fileURLWithPath: e, isDirectory: true)
                         do{
                             for folders in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil){
@@ -53,8 +53,8 @@ struct SettingsView: View {
                     }.disabled(mgr.pbpath.isEmpty)
                     
                     Button("Reset MercuryPoster",role: .destructive){
-                        let e = wf.containerpath(toget: "com.apple.PosterBoard") + mgr.mpextension
-                        _=wf.getrw(path: e)
+                        _=wf.reachContainers()
+                        let e = mgr.pbpath + mgr.mpextension
                         let dir = URL(fileURLWithPath: e, isDirectory: true)
                         do{
                             for folders in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil){
@@ -75,9 +75,8 @@ struct SettingsView: View {
                 }
                 Section(header: Text("Credits")){
                     CreditsView(name: "Squair", url: "https://github.com/squairdev", desc: "Main developer")
-                    CreditsView(name: "jailbreakdotparty team", url: "https://github.com/jailbreakdotparty", desc: "Lots of worse_query functions and logs")
-                    CreditsView(name: "forcequitOS", url: "https://github.com/forcequitos", desc: "worse_query exploit")
-                    CreditsView(name: "0xjohnny", url: "https://github.com/0xjohnnydev", desc: "worse_query exploit")
+                    CreditsView(name: "lost", url: "https://github.com/lostfnm", desc: "Hotd0g exploit")
+                    CreditsView(name: "jailbreakdotparty", url: "https://github.com/jailbreakdotparty", desc: "Logs")
                     CreditsView(name: "roooot", url: "https://github.com/rooootdev", desc: "File picker fix & credits UI")
                     CreditsView(name: "leminlimez", url: "https://github.com/leminlimez", desc: "A lot of the wallpaper explorer's backend and rendering")
                     CreditsView(name: "SerStars", url: "https://github.com/SerStars", desc: "Wallpaper repo")

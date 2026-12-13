@@ -58,9 +58,6 @@ if [ -e "$TARGET_APP/embedded.mobileprovision" ]; then
     rm -rf "$TARGET_APP/embedded.mobileprovision"
 fi
 
-echo "[*] Adding entitlements..."
-ldid -S"$WORKING_LOCATION/flake/Flake.entitlements" "$TARGET_APP"
-
 echo "[*] Packaging..."
 mkdir Payload
 cp -r $APPLICATION_NAME.app Payload/$APPLICATION_NAME.app

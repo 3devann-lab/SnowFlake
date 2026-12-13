@@ -3,6 +3,7 @@
 //  flake
 //	
 //  Created by Squair on 2026-11-11.
+//  Most funcs are from https://github.com/lostfnm/hotd0g/blob/main/poc/hotd0g/ContentView.swift
 //
 
 import SwiftUI
@@ -20,7 +21,7 @@ public class d0gFuncs{
     }
 	
     // really the only func that changed,,
-    func reachContainers(skipcheck: Bool = false) {
+    func reachContainers(skipcheck: Bool = false) -> Bool{
         if !connected { connect() }
 
         let grant = asDict(hd_photos_grant(path))
@@ -29,7 +30,7 @@ public class d0gFuncs{
         // can u read containers?
         guard grant.bool("ok"), !res.isEmpty else {
             print("[LP] can't read Application folder")
-            return
+            return false
         }
         
         // gets list of containers
@@ -40,7 +41,7 @@ public class d0gFuncs{
         if !skipcheck{
             let e = UserDefaults.standard.value(forKey: "com.apple.PosterBoard") as? String ?? "err"
             if e != "err"{
-                return
+                return true
             }
         }
         
@@ -55,6 +56,7 @@ public class d0gFuncs{
             print("[LP] found PosterBoard: \(full)")
             save("com.apple.PosterBoard", full)
         }
+        return true
     }
 
     func showIdentity() {

@@ -19,7 +19,7 @@ struct WorseView: View {
         NavigationStack{
             
             Form{
-                Section(header: Text("Version 1.1")){
+                Section(header: Text("Version 1.2.0")){
                     Button("Import"){
                         importing=true
                     }

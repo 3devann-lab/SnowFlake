@@ -163,7 +163,11 @@ public class PosterFuncs: ObservableObject {
         for wrapper in list() {
             let inner: [URL]
             do{
-                wf.reachContainers()
+                let e = wf.reachContainers()
+                if e == false{
+                    print("[LC] can't check imports, reachContainers returned false")
+                    return false
+                }
                 // gets content of wrapper
                 inner = try FileManager.default.contentsOfDirectory(
                     at: wrapper,
