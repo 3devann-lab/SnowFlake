@@ -24,9 +24,9 @@ A simple <a href="https://github.com/forcequitOS/worse_query">worse_query</a> wa
 Supports **iOS 26.0-26.7.3** and **27.0-27.3 Developer Beta 1**
 
 > [!WARNING]
-> This tool does NOT support iOS 18- and 27.3 Developer Beta 2+.
-> 
-> It will NEVER be supported on these versions.
+> This tool does NOT support iOS 18- and 27.3 Developer Beta 2+ yet.
+>
+> It will be updated to support iOS 17-27.3RC soon.
 
 <br>
 
