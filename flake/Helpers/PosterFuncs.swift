@@ -12,7 +12,7 @@ import Combine
 
 public class PosterFuncs: ObservableObject {
     static let shared = PosterFuncs()
-    let wf = WorseFuncs()
+    let wf = d0gFuncs()
     let mgr = Man.shared
     @Published var imports: [imported] = []
     
@@ -163,6 +163,7 @@ public class PosterFuncs: ObservableObject {
         for wrapper in list() {
             let inner: [URL]
             do{
+                wf.reachContainers()
                 // gets content of wrapper
                 inner = try FileManager.default.contentsOfDirectory(
                     at: wrapper,
@@ -191,8 +192,7 @@ public class PosterFuncs: ObservableObject {
     
     // MARK: MP/mercurycopy
     func mercurycopy(_ inner: [URL]) -> Bool{
-        _ = wf.getrw(path: wf.containerpath(toget: "com.apple.PosterBoard") + mgr.mpextension)
-        let root = URL(fileURLWithPath: wf.containerpath(toget: "com.apple.PosterBoard") + mgr.mpextension, isDirectory: true)
+        let root = URL(fileURLWithPath: mgr.pbpath + mgr.mpextension, isDirectory: true)
         
         for folder in inner {
             let target = root.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
@@ -215,8 +215,7 @@ public class PosterFuncs: ObservableObject {
     
     // MARK: DE/normalcopy
     func normalcopy(_ inner: [URL]) -> Bool{
-        _ = wf.getrw(path: wf.containerpath(toget: "com.apple.PosterBoard") + mgr.pbextension)
-        let root = URL(fileURLWithPath: wf.containerpath(toget: "com.apple.PosterBoard") + mgr.pbextension, isDirectory: true)
+        let root = URL(fileURLWithPath: mgr.pbpath + mgr.pbextension, isDirectory: true)
         for folder in inner {
             let target = root.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
             do{
