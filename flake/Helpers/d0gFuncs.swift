@@ -111,5 +111,5 @@ private extension Dictionary where Key == AnyHashable {
     func bool(_ k: String) -> Bool { self[k] as? Bool ?? false }
 }
 #Preview {
-    WorseView().preferredColorScheme(.dark)
+    Text("SnowFlake").preferredColorScheme(.dark)
 }

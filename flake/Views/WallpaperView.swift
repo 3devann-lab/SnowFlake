@@ -1,6 +1,6 @@
 //
 //  WallpaperView.swift
-//  Flake
+//  SnowFlake
 //
 //  Created by Squair on 2026-11-17.
 //
@@ -11,10 +11,8 @@ import GIFImage
 
 // lots of stuff below is inspired and from https://github.com/leminlimez/Pocket-Poster/blob/main/Pocket%20Poster/Views/NavigatorViews/ExploreView.swift
 struct WallpaperView: View{
-    @Environment(\.dismiss) var dismiss
     @State public var waf = FetchWallpapers()
     @State public var qf = PosterFuncs()
-    @State public var view = WorseView()
     @State public var walls: [wallpapers] = []
     @State public var query = ""
     @State public var wallType = 0
@@ -24,25 +22,32 @@ struct WallpaperView: View{
     @State private var isalert: isalert?
 
     var body: some View{
-        NavigationView{
+        ZStack {
+            WinterBackground()
             ScrollView{
+                Text("browse cute community wallpapers, tap one to grab it :3")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal).padding(.top, 4)
+                Picker("", selection: $wallType){
+                    Text("Custom").tag(0)
+                    Text("Apple").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .onChange(of: wallType) { _, _ in Haptics.select() }
+
                 if walls.isEmpty{
                     ProgressView()
                         .scaleEffect(1.75)
-                        .navigationTitle("Explore")
+                        .padding(.top, 60)
                 } else{
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 260))]){
-                        VStack{
-                            Picker("", selection: $wallType){
-                                Text("Custom").tag(0)
-                                Text("Apple").tag(1)
-                            }
-                            .pickerStyle(.segmented)
-                        }
                         ForEach(walls){wall in
                             if query == "" || wall.name.lowercased().contains(query.lowercased()) || (wall.authors ?? "").lowercased().contains(query.lowercased()){
                                 Walls(wall: wall){
                                     Task{
+                                        Haptics.tap()
                                         print("[DW] downloading \(wall.name)")
                                         let success = await DownloadWallpaper(wall)
                                         if success{
@@ -59,19 +64,10 @@ struct WallpaperView: View{
                 }
             }
             .searchable(text: $query)
-            .toolbar{
-                ToolbarItem(placement: .topBarTrailing){
-                    Button(){
-                        dismiss()
-                    }label:{
-                        Image(systemName: "xmark")
-                    }
-                }
-            }
-            .navigationTitle("Explore")
+            .navigationTitle("Explore ❄️")
         }
         .onAppear{
-            loadWallpapers("custom")
+            if walls.isEmpty { loadWallpapers("custom") }
         }
         .onChange(of: wallType){old, new in
             let map = [0: "custom", 1: "apple"]
@@ -83,11 +79,11 @@ struct WallpaperView: View{
         .alert(item: $isalert){e in
             switch e{
             case .importyay:
-                return Alert(title: Text("Imported Successfully!"), message: Text("The wallpaper will appear in the main view."), dismissButton: .default(Text("Dismiss")))
+                return Alert(title: Text("got it! ❄️"), message: Text("your new flake is waiting in the Flakes tab :3"), dismissButton: .default(Text("yay")))
             case .importsad:
-                return Alert(title: Text("Failed to import"), message: Text("Check your internet connection!"), dismissButton: .default(Text("Dismiss")))
+                return Alert(title: Text("couldn't grab it >_<"), message: Text("check your internet connection and try again!"), dismissButton: .default(Text("okay")))
             case .iPad:
-                return Alert(title: Text("iPad rendering"),message: Text("iPads are not yet fully optimized for the explore tab yet, sorry! but you can still use it!"),dismissButton: .default(Text("Dismiss")))
+                return Alert(title: Text("iPad heads up"),message: Text("the explore tab isn't fully polished on iPad yet, sorry! you can still use it :3"),dismissButton: .default(Text("got it")))
             }
         }
     }

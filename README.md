@@ -1,58 +1,50 @@
-# Flake
+# SnowFlake
 
-<img src="https://github.com/squairdev/Flake/blob/main/Flake.png" alt="Flake" width="120"/>
+<img src="SnowFlake.png" alt="SnowFlake" width="120"/>
 
-A simple <a href="https://github.com/lostfnm/hotd0g">hotd0g</a> wallpaper applier.
+A <a href="https://github.com/lostfnm/hotd0g">hotd0g</a> wallpaper applier, forked from <a href="https://github.com/squairdev/Flake">Flake</a>.
 
 <p align="left">
-  <a href="https://discord.gg/24zYDQhtCd">
-    <img src="https://img.shields.io/badge/Discord-Join%20the%20Server-7289DA.svg" alt="Discord Server">
+  <a href="https://github.com/3devann-lab/SnowFlake/stargazers">
+    <img src="https://img.shields.io/github/stars/3devann-lab/SnowFlake?style=social" alt="GitHub stars">
   </a>
-  <a href="https://github.com/squairdev/Flake/stargazers">
-    <img src="https://img.shields.io/github/stars/squairdev/Flake?style=social" alt="GitHub stars">
-  </a>
-  <a href="https://github.com/squairdev/Flake/issues">
-    <img src="https://img.shields.io/github/issues/squairdev/Flake" alt="GitHub issues">
-  </a>
-  <a href="https://github.com/squairdev/Flake/issues">
-    <img src="https://img.shields.io/github/downloads/squairdev/Flake/total" alt="Total downloads">
+  <a href="https://github.com/3devann-lab/SnowFlake/issues">
+    <img src="https://img.shields.io/github/issues/3devann-lab/SnowFlake" alt="GitHub issues">
   </a>
 </p>
-
-<br>
 
 Supports **iOS 26.0-27.3RC**
 
 > [!WARNING]
 > This tool does NOT support iOS 18- yet.
 >
-> Flake may not work with **paid developer certificates**, please use a free developer cert or livecontainer.
+> SnowFlake may not work with **paid developer certificates**, please use a free developer cert or livecontainer.
+
+## Features
+
+- Import and apply `.tendies` / `.zip` wallpaper bundles
+- Wallpaper browser
+- Poster board maker (text, stickers, photos, backgrounds, drag/resize/rotate, undo/redo, lock & home preview, export to Photos)
+- Winter theme with a snow toggle
+- Checks GitHub releases for updates on launch
+
+## Building
+
+```
+./ipabuild.sh
+```
+
+Pass `--debug` for a debug build. Needs Xcode on macOS.
+
+## Credits
+
+- [Squair](https://github.com/squairdev) - original Flake
+- [lost](https://github.com/lostfnm) - hotd0g
+- [jailbreakdotparty](https://github.com/jailbreakdotparty) - logs
+- [roooot](https://github.com/rooootdev) - file picker fix & credits UI
+- [leminlimez](https://github.com/leminlimez) - wallpaper explorer backend
+- [SerStars](https://github.com/SerStars) - wallpaper repo
 
 <br>
 
-### What's to come:
-
-- [ ] Haptics
-
-- [x] Wallpaper Browser
-
-- [ ] Overall code cleanup
-
-- [ ] Video importing
-
-- [ ] More?
-
-<br>
-
-### Credits:
-
-- <a href="https://github.com/lostfnm/hotd0g">lost</a>. Discovering the exploit.
-- <a href="https://github.com/jailbreakdotparty">jailbreakdotparty</a>. Log UI.
-- <a href="https://github.com/rooootdev">roooot</a>. File picker fix and in-app credits UI.
-- <a href="https://github.com/leminlimez">leminlimez</a>. A lot of the wallpaper explorer's backend and rendering.
-- <a href="https://github.com/SerStars">SerStars</a>. Wallpaper repo.
-- <a href="https://github.com/fytuf">fytuf</a>. Making the Logo!
-
-<br>
-
-##### *psst... this wasn't made with ai!*
+NOT AN EXPLOIT apple doesnt prohibit this.
