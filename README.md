@@ -24,7 +24,7 @@ Supports **iOS 26.0-27.3RC**
 
 - Import and apply `.tendies` / `.zip` wallpaper bundles
 - Wallpaper browser
-- Built-in `.tendies` editor - open a file, edit its contents, and repack it (see [TENDIES.md](TENDIES.md))
+- Built-in `.tendies` editor - open a file, edit its contents, and repack it 
 
 ## Building
 
