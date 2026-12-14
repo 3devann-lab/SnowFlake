@@ -52,6 +52,7 @@ struct DirectoryView: View {
             }
         }
         .onAppear(perform: reload)
+        .snowBackground()
         .fileImporter(isPresented: $addingImage,
                       allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addFiles(urls) }

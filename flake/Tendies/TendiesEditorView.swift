@@ -14,7 +14,6 @@ struct IdentifiableURL: Identifiable {
 }
 
 struct TendiesEditorView: View {
-    @Environment(\.dismiss) var dismiss
     @State private var archive: TendiesArchive?
     @State private var importing = false
     @State private var naming = false
@@ -23,43 +22,41 @@ struct TendiesEditorView: View {
     @State private var errorText: String?
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let archive {
-                    DirectoryView(url: archive.workDir)
-                } else {
-                    start
-                }
+        Group {
+            if let archive {
+                DirectoryView(url: archive.workDir)
+            } else {
+                start
             }
-            .navigationTitle(archive?.name ?? "Editor")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+        }
+        .navigationTitle(archive?.name ?? "Editor")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if archive != nil {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { close() }
+                    Button("Close file") { closeFile() }
                 }
-                if archive != nil {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Export") { exportArchive() }
-                    }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Export") { exportArchive() }
                 }
             }
-            .fileImporter(isPresented: $importing,
-                          allowedContentTypes: [.tendies, .zip]) { result in
-                if case .success(let url) = result { open(url) }
-            }
-            .sheet(item: $share) { ShareSheet(items: [$0.url]) }
-            .alert("Create new", isPresented: $naming) {
-                TextField("name", text: $newName)
-                Button("Create") { makeNew() }
-                Button("Cancel", role: .cancel) {}
-            }
-            .alert("Error", isPresented: Binding(
-                get: { errorText != nil },
-                set: { if !$0 { errorText = nil } })) {
-                Button("OK") {}
-            } message: {
-                Text(errorText ?? "")
-            }
+        }
+        .fileImporter(isPresented: $importing,
+                      allowedContentTypes: [.tendies, .zip]) { result in
+            if case .success(let url) = result { open(url) }
+        }
+        .sheet(item: $share) { ShareSheet(items: [$0.url]) }
+        .alert("Create new", isPresented: $naming) {
+            TextField("name", text: $newName)
+            Button("Create") { makeNew() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Error", isPresented: Binding(
+            get: { errorText != nil },
+            set: { if !$0 { errorText = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(errorText ?? "")
         }
     }
 
@@ -73,6 +70,7 @@ struct TendiesEditorView: View {
                 NavigationLink("How .tendies files work") { FormatGuideView() }
             }
         }
+        .snowBackground()
     }
 
     private func open(_ url: URL) {
@@ -103,10 +101,9 @@ struct TendiesEditorView: View {
         }
     }
 
-    private func close() {
+    private func closeFile() {
         archive?.cleanup()
         archive = nil
-        dismiss()
     }
 }
 

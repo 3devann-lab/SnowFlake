@@ -9,10 +9,8 @@ import GIFImage
 
 // lots of stuff below is inspired and from https://github.com/leminlimez/Pocket-Poster/blob/main/Pocket%20Poster/Views/NavigatorViews/ExploreView.swift
 struct WallpaperView: View{
-    @Environment(\.dismiss) var dismiss
     @State public var waf = FetchWallpapers()
     @State public var qf = PosterFuncs()
-    @State public var view = WorseView()
     @State public var walls: [wallpapers] = []
     @State public var query = ""
     @State public var wallType = 0
@@ -22,52 +20,41 @@ struct WallpaperView: View{
     @State private var isalert: isalert?
 
     var body: some View{
-        NavigationView{
-            ScrollView{
-                if walls.isEmpty{
-                    ProgressView()
-                        .scaleEffect(1.75)
-                        .navigationTitle("Explore")
-                } else{
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260))]){
-                        VStack{
-                            Picker("", selection: $wallType){
-                                Text("Custom").tag(0)
-                                Text("Apple").tag(1)
-                            }
-                            .pickerStyle(.segmented)
+        ScrollView{
+            if walls.isEmpty{
+                ProgressView()
+                    .scaleEffect(1.75)
+            } else{
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260))]){
+                    VStack{
+                        Picker("", selection: $wallType){
+                            Text("Custom").tag(0)
+                            Text("Apple").tag(1)
                         }
-                        ForEach(walls){wall in
-                            if query == "" || wall.name.lowercased().contains(query.lowercased()) || (wall.authors ?? "").lowercased().contains(query.lowercased()){
-                                Walls(wall: wall){
-                                    Task{
-                                        print("[DW] downloading \(wall.name)")
-                                        let success = await DownloadWallpaper(wall)
-                                        if success{
-                                            isalert = .importyay
-                                        } else if !success{
-                                            isalert = .importsad
-                                        }
+                        .pickerStyle(.segmented)
+                    }
+                    ForEach(walls){wall in
+                        if query == "" || wall.name.lowercased().contains(query.lowercased()) || (wall.authors ?? "").lowercased().contains(query.lowercased()){
+                            Walls(wall: wall){
+                                Task{
+                                    print("[DW] downloading \(wall.name)")
+                                    let success = await DownloadWallpaper(wall)
+                                    if success{
+                                        isalert = .importyay
+                                    } else if !success{
+                                        isalert = .importsad
                                     }
                                 }
                             }
                         }
                     }
-                    .padding()
                 }
+                .padding()
             }
-            .searchable(text: $query)
-            .toolbar{
-                ToolbarItem(placement: .topBarTrailing){
-                    Button(){
-                        dismiss()
-                    }label:{
-                        Image(systemName: "xmark")
-                    }
-                }
-            }
-            .navigationTitle("Explore")
         }
+        .searchable(text: $query)
+        .navigationTitle("Explore")
+        .snowBackground()
         .onAppear{
             loadWallpapers("custom")
         }
