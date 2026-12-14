@@ -44,6 +44,7 @@ Pass `--debug` for a debug build. Needs Xcode on macOS.
 - [roooot](https://github.com/rooootdev) - file picker fix & credits UI
 - [leminlimez](https://github.com/leminlimez) - wallpaper explorer backend
 - [SerStars](https://github.com/SerStars) - wallpaper repo
+- <a href="https://github.com/fytuf">fytuf</a>. Logo for now
 
 <br>
 
