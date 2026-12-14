@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 enum PosterGuide { case vertical, horizontal }
 
