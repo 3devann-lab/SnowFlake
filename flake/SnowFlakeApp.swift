@@ -1,6 +1,6 @@
 //
-//  flakeApp.swift
-//  flake
+//  SnowFlakeApp.swift
+//  SnowFlake
 //
 //  Created by Squair on 2026-11-16.
 //
@@ -9,7 +9,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @main
-struct flakeApp: App {
+struct SnowFlakeApp: App {
     init(){
         // thanks rooootdev
         let fixMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:)))!

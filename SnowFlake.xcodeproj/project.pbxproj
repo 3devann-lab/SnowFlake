@@ -12,16 +12,16 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		E2ADB7A930ABA3D900F2C6D5 /* Flake.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Flake.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E2ADB7A930ABA3D900F2C6D5 /* SnowFlake.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SnowFlake.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		E2F4886930ABAAC9003A0574 /* Exceptions for "flake" folder in "Flake" target */ = {
+		E2F4886930ABAAC9003A0574 /* Exceptions for "flake" folder in "SnowFlake" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
-			target = E2ADB7A830ABA3D900F2C6D5 /* Flake */;
+			target = E2ADB7A830ABA3D900F2C6D5 /* SnowFlake */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -29,7 +29,7 @@
 		E2ADB7AB30ABA3D900F2C6D5 /* flake */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				E2F4886930ABAAC9003A0574 /* Exceptions for "flake" folder in "Flake" target */,
+				E2F4886930ABAAC9003A0574 /* Exceptions for "flake" folder in "SnowFlake" target */,
 			);
 			path = flake;
 			sourceTree = "<group>";
@@ -60,7 +60,7 @@
 		E2ADB7AA30ABA3D900F2C6D5 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				E2ADB7A930ABA3D900F2C6D5 /* Flake.app */,
+				E2ADB7A930ABA3D900F2C6D5 /* SnowFlake.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -68,9 +68,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		E2ADB7A830ABA3D900F2C6D5 /* Flake */ = {
+		E2ADB7A830ABA3D900F2C6D5 /* SnowFlake */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = E2ADB7B430ABA3DB00F2C6D5 /* Build configuration list for PBXNativeTarget "Flake" */;
+			buildConfigurationList = E2ADB7B430ABA3DB00F2C6D5 /* Build configuration list for PBXNativeTarget "SnowFlake" */;
 			buildPhases = (
 				E2ADB7A530ABA3D900F2C6D5 /* Sources */,
 				E2ADB7A630ABA3D900F2C6D5 /* Frameworks */,
@@ -83,13 +83,13 @@
 			fileSystemSynchronizedGroups = (
 				E2ADB7AB30ABA3D900F2C6D5 /* flake */,
 			);
-			name = Flake;
+			name = SnowFlake;
 			packageProductDependencies = (
 				E2F4886D30ABB040003A0574 /* ZIPFoundation */,
 				E266796930AE4E7A00D52FDC /* GIFImage */,
 			);
 			productName = flake;
-			productReference = E2ADB7A930ABA3D900F2C6D5 /* Flake.app */;
+			productReference = E2ADB7A930ABA3D900F2C6D5 /* SnowFlake.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -107,7 +107,7 @@
 					};
 				};
 			};
-			buildConfigurationList = E2ADB7A430ABA3D900F2C6D5 /* Build configuration list for PBXProject "Flake" */;
+			buildConfigurationList = E2ADB7A430ABA3D900F2C6D5 /* Build configuration list for PBXProject "SnowFlake" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -125,7 +125,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				E2ADB7A830ABA3D900F2C6D5 /* Flake */,
+				E2ADB7A830ABA3D900F2C6D5 /* SnowFlake */,
 			);
 		};
 /* End PBXProject section */
@@ -275,7 +275,7 @@
 		E2ADB7B530ABA3DB00F2C6D5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = Flake;
+				ASSETCATALOG_COMPILER_APPICON_NAME = SnowFlake;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_STYLE = Automatic;
@@ -283,7 +283,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = flake/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Flake;
+				INFOPLIST_KEY_CFBundleDisplayName = SnowFlake;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -297,7 +297,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = xyz.squair.Flake;
+				PRODUCT_BUNDLE_IDENTIFIER = xyz.squair.SnowFlake;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -317,7 +317,7 @@
 		E2ADB7B630ABA3DB00F2C6D5 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = Flake;
+				ASSETCATALOG_COMPILER_APPICON_NAME = SnowFlake;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_STYLE = Automatic;
@@ -325,7 +325,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = flake/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Flake;
+				INFOPLIST_KEY_CFBundleDisplayName = SnowFlake;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -339,7 +339,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = xyz.squair.Flake;
+				PRODUCT_BUNDLE_IDENTIFIER = xyz.squair.SnowFlake;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -359,7 +359,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		E2ADB7A430ABA3D900F2C6D5 /* Build configuration list for PBXProject "Flake" */ = {
+		E2ADB7A430ABA3D900F2C6D5 /* Build configuration list for PBXProject "SnowFlake" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E2ADB7B230ABA3DB00F2C6D5 /* Debug */,
@@ -368,7 +368,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E2ADB7B430ABA3DB00F2C6D5 /* Build configuration list for PBXNativeTarget "Flake" */ = {
+		E2ADB7B430ABA3DB00F2C6D5 /* Build configuration list for PBXNativeTarget "SnowFlake" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				E2ADB7B530ABA3DB00F2C6D5 /* Debug */,

@@ -4,7 +4,7 @@ set -e
 
 cd "$(dirname "$0")"
 
-APPLICATION_NAME=Flake
+APPLICATION_NAME=SnowFlake
 
 echo "[*] $APPLICATION_NAME Build Script"
 
@@ -50,7 +50,7 @@ cp -r "$DD_APP_PATH" "$TARGET_APP"
 fi
 
 echo "[*] Stripping signature..."
-codesign --remove "$TARGET_APP"
+codesign --remove-signature "$TARGET_APP" 2>/dev/null || true
 if [ -e "$TARGET_APP/_CodeSignature" ]; then
     rm -rf "$TARGET_APP/_CodeSignature"
 fi
