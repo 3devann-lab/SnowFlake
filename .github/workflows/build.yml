@@ -1,0 +1,28 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: action 1
+        uses: actions/checkout@v4
+
+      - name: action 2
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: action 3
+        run: |
+          chmod +x ipabuild.sh
+          ./ipabuild.sh
+
+      - name: action 4
+        uses: actions/upload-artifact@v4
+        with:
+          name: SnowFlake
+          path: SnowFlake.ipa
