@@ -6,6 +6,7 @@
 import SwiftUI
 
 struct RootView: View {
+    @State private var library = Library()
     var body: some View {
         TabView {
             NavigationStack { WorseView() }
@@ -14,8 +15,9 @@ struct RootView: View {
             NavigationStack { WallpaperView() }
                 .tabItem { Label("Explore", systemImage: "safari.fill") }
 
-            NavigationStack { TendiesEditorView() }
-                .tabItem { Label("Editor", systemImage: "square.and.pencil") }
+            GalleryView()
+                .environment(library)
+                .tabItem { Label("Maker", systemImage: "square.and.pencil") }
 
             NavigationStack { SettingsView() }
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }

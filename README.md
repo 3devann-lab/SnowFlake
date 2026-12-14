@@ -24,7 +24,7 @@ Supports **iOS 26.0-27.3RC**
 
 - Import and apply `.tendies` / `.zip` wallpaper bundles
 - Wallpaper browser
-- Built-in `.tendies` editor - open a file, edit its contents, and repack it 
+- Poster maker - build wallpapers from layers (photos, text, SF Symbols), with blend modes, spin and custom animations, particle effects, a lock/home preview, and real `.tendies` export
 
 ## Building
 
@@ -42,6 +42,7 @@ Pass `--debug` for a debug build. Needs Xcode on macOS.
 - [roooot](https://github.com/rooootdev) - file picker fix & credits UI
 - [leminlimez](https://github.com/leminlimez) - wallpaper explorer backend
 - [SerStars](https://github.com/SerStars) - wallpaper repo
+- [gerdaroot](https://github.com/gerdaroot) - PosterLab, the poster maker is adapted from it ([MIT](third_party/PosterLab-LICENSE.txt))
 - <a href="https://github.com/fytuf">fytuf</a>. Logo for now
 
 <br>
