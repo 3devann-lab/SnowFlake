@@ -24,9 +24,7 @@ Supports **iOS 26.0-27.3RC**
 
 - Import and apply `.tendies` / `.zip` wallpaper bundles
 - Wallpaper browser
-- Poster board maker (text, stickers, photos, backgrounds, drag/resize/rotate, undo/redo, lock & home preview, export to Photos)
-- Winter theme with a snow toggle
-- Checks GitHub releases for updates on launch
+- Built-in `.tendies` editor - open a file, edit its contents, and repack it (see [TENDIES.md](TENDIES.md))
 
 ## Building
 

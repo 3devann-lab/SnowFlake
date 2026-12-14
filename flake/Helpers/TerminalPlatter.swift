@@ -2,8 +2,6 @@
 //  TerminalPlatter.swift
 //  PartyUI
 //
-//  Created by lunginspector on 3/3/26.
-//
 
 import SwiftUI
 

@@ -1,8 +1,6 @@
 //
 //  FetchWallpapers.swift
-//  SnowFlake
-//
-//  Created by Squair on 2026-11-17.
+//  Flake
 //
 
 import Foundation
@@ -56,7 +54,8 @@ public class FetchWallpapers{
             try data.write(to: dest)
             print("[DW] downloaded \(base)")
             qf.importwall(.success(dest))
-            PosterFuncs.shared.refresh()
+            // #stupidestshitever.. qf.refresh doesnt work on its own for some reason :P
+            WorseView().qf.refresh()
             return true
         } catch{
             print("[DW] can't download wallpaper: \(error.localizedDescription)")

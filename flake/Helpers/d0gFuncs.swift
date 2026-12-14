@@ -2,7 +2,6 @@
 //  wq_funcs.swift
 //  flake
 //	
-//  Created by Squair on 2026-11-11.
 //  Most funcs are from https://github.com/lostfnm/hotd0g/blob/main/poc/hotd0g/ContentView.swift
 //
 
@@ -111,5 +110,5 @@ private extension Dictionary where Key == AnyHashable {
     func bool(_ k: String) -> Bool { self[k] as? Bool ?? false }
 }
 #Preview {
-    Text("SnowFlake").preferredColorScheme(.dark)
+    WorseView().preferredColorScheme(.dark)
 }

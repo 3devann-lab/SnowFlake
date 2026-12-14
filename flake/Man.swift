@@ -2,8 +2,6 @@
 //  Man.swift
 //  Erosion
 //
-//  Created by lunginspector on 8/24/26.
-//
 
 import Foundation
 import Combine

@@ -4,7 +4,5 @@
 <dict>
 	<key>UIFileSharingEnabled</key>
 	<true/>
-	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>This saves the posters you make to your photo library.</string>
 </dict>
 </plist>

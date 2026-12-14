@@ -2,8 +2,6 @@
 //  SnowFlakeApp.swift
 //  SnowFlake
 //
-//  Created by Squair on 2026-11-16.
-//
 
 import SwiftUI
 import UniformTypeIdentifiers

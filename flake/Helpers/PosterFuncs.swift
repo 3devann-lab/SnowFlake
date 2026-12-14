@@ -2,8 +2,6 @@
 //  pb_funcs.swift
 //  flake
 //
-//  Created by Squair on 2026-11-15.
-//
 
 import SwiftUI
 import Foundation
