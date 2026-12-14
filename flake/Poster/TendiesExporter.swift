@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ZIPFoundation
 
 enum TendiesExportError: LocalizedError {
     case rasterFailed
@@ -64,8 +65,29 @@ enum TendiesExporter {
 
         try buildWallpaper(project, into: contents.appendingPathComponent(wallpaperDirName, isDirectory: true))
 
+        try writeEmbeddedProject(project, into: work.appendingPathComponent("snowflake", isDirectory: true))
+
         let outName = (fileName?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? project.name
-        return try zip(descriptors: descriptors, outName: outName)
+        return try zip(root: work, outName: outName)
+    }
+
+    static func writeEmbeddedProject(_ project: WallpaperProject, into dir: URL) throws {
+        let fm = FileManager.default
+        let imgDir = dir.appendingPathComponent("img", isDirectory: true)
+        try fm.createDirectory(at: imgDir, withIntermediateDirectories: true)
+
+        var ids: Set<UUID> = []
+        for layer in project.layers {
+            if case let .photo(id, _) = layer.content { ids.insert(id) }
+        }
+        if case let .photo(id) = project.background { ids.insert(id) }
+        for id in ids {
+            if let data = ImageStore.shared.rawData(id) {
+                try? data.write(to: imgDir.appendingPathComponent(id.uuidString).appendingPathExtension("png"))
+            }
+        }
+        let json = try JSONEncoder().encode(project)
+        try json.write(to: dir.appendingPathComponent("project.json"))
     }
 
     @MainActor
@@ -295,25 +317,14 @@ enum TendiesExporter {
         return (img, ptSize)
     }
 
-    private static func zip(descriptors: URL, outName: String) throws -> URL {
-        let coordinator = NSFileCoordinator()
-        var coordError: NSError?
-        var result: URL?
-        var thrown: Error?
-        coordinator.coordinate(readingItemAt: descriptors, options: [.forUploading], error: &coordError) { zipURL in
-            let dest = FileManager.default.temporaryDirectory
-                .appendingPathComponent(safeName(outName))
-                .appendingPathExtension("tendies")
-            try? FileManager.default.removeItem(at: dest)
-            do {
-                try FileManager.default.copyItem(at: zipURL, to: dest)
-                result = dest
-            } catch { thrown = error }
-        }
-        if let coordError { throw coordError }
-        if let thrown { throw thrown }
-        guard let result else { throw TendiesExportError.zipFailed }
-        return result
+    private static func zip(root: URL, outName: String) throws -> URL {
+        let dest = FileManager.default.temporaryDirectory
+            .appendingPathComponent(safeName(outName))
+            .appendingPathExtension("tendies")
+        try? FileManager.default.removeItem(at: dest)
+        try FileManager.default.zipItem(at: root, to: dest,
+                                        shouldKeepParent: false, compressionMethod: .deflate)
+        return dest
     }
 
     private static func safeName(_ s: String) -> String {

@@ -49,6 +49,15 @@ final class ImageStore {
         try? FileManager.default.removeItem(at: url(id))
     }
 
+    func rawData(_ id: UUID) -> Data? {
+        try? Data(contentsOf: url(id))
+    }
+
+    func restore(_ id: UUID, data: Data) {
+        cache[id] = UIImage(data: data)
+        try? data.write(to: url(id))
+    }
+
     static func downscale(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
         let size = image.size
         let longest = max(size.width, size.height)

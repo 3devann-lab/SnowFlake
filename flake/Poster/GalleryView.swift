@@ -1,9 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct GalleryView: View {
     @Environment(Library.self) private var library
     @State private var editing: WallpaperProject?
     @State private var showTemplates = false
+    @State private var importing = false
     @State private var toastMessage: String?
 
     private let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 16)]
@@ -52,14 +54,18 @@ struct GalleryView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showTemplates = true
+                    Menu {
+                        Button { showTemplates = true } label: { Label("New wallpaper", systemImage: "plus") }
+                        Button { importing = true } label: { Label("Open .tendies", systemImage: "folder") }
                     } label: {
                         Image(systemName: "plus.circle.fill")
                             .font(.title2)
                             .foregroundStyle(Theme.accent)
                     }
                 }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.tendies, .zip]) { result in
+                openTendies(result)
             }
             .fullScreenCover(item: $editing) { project in
                 EditorView(project: project).environment(library)
@@ -71,6 +77,17 @@ struct GalleryView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
+        }
+    }
+
+    private func openTendies(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        if let project = TendiesImporter.project(from: url) {
+            library.upsert(project)
+            editing = project
+        } else {
+            withAnimation { toastMessage = "Couldn't read that .tendies" }
+            Task { try? await Task.sleep(for: .seconds(2)); withAnimation { toastMessage = nil } }
         }
     }
 

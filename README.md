@@ -24,7 +24,7 @@ Supports **iOS 26.0-27.3RC**
 
 - Import and apply `.tendies` / `.zip` wallpaper bundles
 - Wallpaper browser
-- Poster maker - build wallpapers from layers (photos, text, SF Symbols), with blend modes, spin and custom animations, particle effects, a lock/home preview, and real `.tendies` export
+- Poster maker - build wallpapers from layers (photos, text, SF Symbols), with blend modes, spin and custom animations, particle effects, a lock/home preview, and real `.tendies` export. Open a `.tendies` you made to edit it again
 
 ## Building
 
