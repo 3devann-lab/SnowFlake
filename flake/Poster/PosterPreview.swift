@@ -37,7 +37,8 @@ struct PosterPreview: View {
         var w = size.width, h = w / aspect
         if h < size.height { h = size.height; w = h * aspect }
         return WallpaperCanvas(project: project, size: CGSize(width: w, height: h),
-                               animated: true, stateProgress: progress)
+                               animated: true, stateProgress: progress, playAnims: true,
+                               showClock: progress < 0.25)
             .frame(width: w, height: h)
             .scaleEffect(1 + 0.06 * progress + revealScale)
             .blur(radius: 10 * progress)
@@ -53,14 +54,6 @@ struct PosterPreview: View {
             Spacer().frame(height: size.height * 0.08)
             Image(systemName: "lock.fill").font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.9))
-            Text(now, format: .dateTime.weekday(.wide).day().month(.wide))
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
-                .padding(.top, 10)
-            Text(now, format: .dateTime.hour().minute())
-                .font(clockFont(size: size.width * 0.235))
-                .foregroundStyle(clockColor)
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
             Spacer()
             HStack(spacing: size.width * 0.5) {
                 circleButton("flashlight.off.fill")
@@ -71,7 +64,7 @@ struct PosterPreview: View {
             }
             .foregroundStyle(.white.opacity(0.85))
             .padding(.bottom, 10)
-            Text("swipe up").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+            Text("Swipe up").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
                 .padding(.bottom, 24)
         }
         .frame(maxWidth: .infinity)

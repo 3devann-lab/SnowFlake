@@ -5,17 +5,15 @@
 
 import SwiftUI
 
-var terminalRad: CGFloat {
-    if #available(iOS 19.0, *) { return 22 } else { return 14 }
-}
-
 struct TerminalPlatter: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .frame(height: 250)
-            .glassEffect(in:.rect(cornerRadius:30))
+            .frame(height: 240)
+            .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.stroke))
     }
 }
+
 #Preview{
     LogView().modifier(TerminalPlatter()).preferredColorScheme(.dark)
 }

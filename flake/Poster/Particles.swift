@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-enum SpriteShape { case softCircle, streak, petal, square, ring, star }
+enum SpriteShape { case softCircle, streak, petal, square, ring, star, crystal }
 
 struct ParticleStyle {
     var shape: SpriteShape
@@ -50,6 +50,18 @@ enum ParticleSystem {
                                  sizeRange: 4...18, crossRange: 7...16, rises: false,
                                  swayRange: 14...44, rotates: false, flickers: false,
                                  opacityRange: 0.5...1.0, baseCount: 120)
+        case .flakes:
+            return ParticleStyle(shape: .crystal,
+                                 colors: [RGBAColor(r: 1, g: 1, b: 1), RGBAColor(r: 0.86, g: 0.93, b: 1)],
+                                 sizeRange: 10...26, crossRange: 9...18, rises: false,
+                                 swayRange: 16...44, rotates: true, flickers: false,
+                                 opacityRange: 0.55...0.95, baseCount: 60)
+        case .glitter:
+            return ParticleStyle(shape: .star,
+                                 colors: [RGBAColor.hex(0xF3D58A), RGBAColor.hex(0xD9B46A), RGBAColor.hex(0xFFF3D1)],
+                                 sizeRange: 3...9, crossRange: 10...20, rises: false,
+                                 swayRange: 6...20, rotates: true, flickers: true,
+                                 opacityRange: 0.5...1.0, baseCount: 80)
         case .rain:
             return ParticleStyle(shape: .streak,
                                  colors: [RGBAColor(r: 0.75, g: 0.85, b: 1.0)],
@@ -101,7 +113,7 @@ enum ParticleSystem {
         guard let s = style(for: effect.kind) else { return [] }
         let count = max(6, Int(Double(s.baseCount) * (0.25 + effect.intensity)))
         let speedMul = 1.7 - effect.speed
-        var rng = SeededRNG(UInt64(effect.kind.hashValue & 0xFFFFFFFF) ^ 0xABCDEF)
+        var rng = SeededRNG(effect.kind.rawValue.utf8.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1)) &* 1099511628211 })
         func rnd(_ r: ClosedRange<Double>) -> Double { Double.random(in: r, using: &rng) }
         let fluffMul = s.shape == .softCircle ? (0.7 + effect.fluffy * 0.9) : 1.0
         return (0..<count).map { _ in
@@ -152,8 +164,30 @@ enum ParticleSystem {
                 p.lineWidth = pixels*0.08; p.stroke()
             case .star:
                 ui.setFill(); starPath(in: rect.insetBy(dx: pixels*0.08, dy: pixels*0.08)).fill()
+            case .crystal:
+                ui.setStroke()
+                let p = crystalPath(in: rect.insetBy(dx: pixels*0.06, dy: pixels*0.06))
+                p.lineWidth = pixels*0.07; p.lineCapStyle = .round; p.stroke()
             }
         }
+    }
+
+    static func crystalPath(in rect: CGRect) -> UIBezierPath {
+        let p = UIBezierPath()
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let r = min(rect.width, rect.height) / 2
+        for i in 0..<6 {
+            let a = Double(i) * .pi / 3 - .pi / 2
+            let tip = CGPoint(x: c.x + CGFloat(cos(a)) * r, y: c.y + CGFloat(sin(a)) * r)
+            p.move(to: c); p.addLine(to: tip)
+            let m = CGPoint(x: c.x + CGFloat(cos(a)) * r * 0.55, y: c.y + CGFloat(sin(a)) * r * 0.55)
+            for s in [-1.0, 1.0] {
+                let b = a + s * .pi / 4
+                p.move(to: m)
+                p.addLine(to: CGPoint(x: m.x + CGFloat(cos(b)) * r * 0.3, y: m.y + CGFloat(sin(b)) * r * 0.3))
+            }
+        }
+        return p
     }
 
     private static func starPath(in rect: CGRect) -> UIBezierPath {

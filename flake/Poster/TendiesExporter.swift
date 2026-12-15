@@ -126,7 +126,7 @@ enum TendiesExporter {
         var properties: [WallpaperProperty] = []
         var index = 0
 
-        if let png = renderBackground(project.background).pngData() {
+        if let png = renderBackground(project).pngData() {
             let file = "background.png"
             try png.write(to: assets.appendingPathComponent(file))
             backgroundItems.append(CAMLItem(id: "bgimg", name: "BG", assetFile: file,
@@ -181,7 +181,7 @@ enum TendiesExporter {
         var anims: [CAMLAnim] = []
         if layer.spin.enabled {
             let end = (layer.spin.clockwise ? 1.0 : -1.0) * layer.spin.turns * 2 * .pi
-            anims.append(CAMLAnim(keyPath: "transform.rotation.z", values: [0, end],
+            anims.append(CAMLAnim(keyPath: "transform.rotation.z", values: [layer.rotation, layer.rotation + end],
                                   duration: layer.spin.duration, repeatForever: true))
         }
         let applyReveal = reveal.anim != .none && (reveal.target == .all || view == "Floating")
@@ -294,10 +294,10 @@ enum TendiesExporter {
     }
 
     @MainActor
-    private static func renderBackground(_ style: BackgroundStyle) -> UIImage {
-        var bgOnly = WallpaperProject()
-        bgOnly.background = style
+    private static func renderBackground(_ project: WallpaperProject) -> UIImage {
+        var bgOnly = project
         bgOnly.layers = []
+        bgOnly.particles = ParticleEffect()
         let view = WallpaperCanvas(project: bgOnly, size: CGSize(width: docW, height: docH), animated: false)
         let renderer = ImageRenderer(content: view)
         renderer.scale = assetScale
@@ -308,13 +308,12 @@ enum TendiesExporter {
     @MainActor
     private static func renderLayer(_ layer: Layer) -> (UIImage, CGSize)? {
         let k = docW / 1000.0
-        let view = LayerContentView(content: layer.content, scale: k)
-        let renderer = ImageRenderer(content: view)
+        let body = LayerBody(layer: layer, k: k)
+        let renderer = ImageRenderer(content: body.padding(body.bleed))
         renderer.scale = assetScale
         renderer.isOpaque = false
-        guard let img = renderer.uiImage else { return nil }
-        let ptSize = CGSize(width: img.size.width, height: img.size.height)
-        return (img, ptSize)
+        guard let img = renderer.uiImage, img.size.width >= 1, img.size.height >= 1 else { return nil }
+        return (img, img.size)
     }
 
     private static func zip(root: URL, outName: String) throws -> URL {
@@ -331,46 +330,7 @@ enum TendiesExporter {
         let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleaned = trimmed.isEmpty ? "Wallpaper" : trimmed
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_ "))
-        return String(cleaned.unicodeScalars.filter { allowed.contains($0) })
-    }
-}
-
-private struct LayerContentView: View {
-    let content: LayerContent
-    let scale: CGFloat
-
-    var body: some View {
-        switch content {
-        case let .text(spec):
-            let font: Font = spec.fontName.isEmpty
-                ? .system(size: spec.fontSize * scale, weight: spec.fontWeight)
-                : .custom(spec.fontName, size: spec.fontSize * scale)
-            Text(spec.string.isEmpty ? " " : spec.string)
-                .font(font)
-                .fontWeight(spec.fontName.isEmpty ? spec.fontWeight : nil)
-                .tracking(spec.tracking * scale)
-                .lineSpacing(spec.lineSpacing * scale)
-                .multilineTextAlignment(spec.textAlignment)
-                .foregroundStyle(spec.color.color)
-                .frame(maxWidth: 880 * scale, alignment: spec.frameAlignment)
-                .fixedSize(horizontal: true, vertical: true)
-        case let .photo(imageID, cornerRadius):
-            if let img = ImageStore.shared.load(imageID) {
-                let aspect = img.size.height > 0 ? img.size.width / img.size.height : 1
-                let w = 600 * scale
-                let h = w / max(0.25, min(4, aspect))
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: w, height: h)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius * scale, style: .continuous))
-            } else {
-                Color.clear.frame(width: 1, height: 1)
-            }
-        case let .sticker(symbol, color):
-            Image(systemName: symbol)
-                .font(.system(size: 240 * scale, weight: .semibold))
-                .foregroundStyle(color.color)
-        }
+        let out = String(cleaned.unicodeScalars.filter { allowed.contains($0) })
+        return out.isEmpty ? "Wallpaper" : out
     }
 }

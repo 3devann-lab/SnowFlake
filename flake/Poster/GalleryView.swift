@@ -3,12 +3,17 @@ import UniformTypeIdentifiers
 
 struct GalleryView: View {
     @Environment(Library.self) private var library
+    @Binding var incoming: WallpaperProject?
     @State private var editing: WallpaperProject?
     @State private var showTemplates = false
     @State private var importing = false
-    @State private var toastMessage: String?
+    @State private var toast: String?
+    @State private var renaming: WallpaperProject?
+    @State private var newName = ""
+    @State private var deleting: WallpaperProject?
+    @State private var shareURL: IdentifiableURL?
 
-    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 16)]
+    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 16)]
 
     var body: some View {
         NavigationStack {
@@ -16,51 +21,27 @@ struct GalleryView: View {
                 if library.projects.isEmpty {
                     emptyState
                 } else {
-                    LazyVGrid(columns: columns, spacing: 16) {
+                    LazyVGrid(columns: columns, spacing: 18) {
                         ForEach(library.projects) { project in
                             ProjectThumbnail(project: project)
                                 .contentShape(Rectangle())
                                 .onTapGesture { editing = project }
-                                .contextMenu {
-                                    Button("Add to Wallpapers Library", systemImage: "tray.and.arrow.down.fill") {
-                                        addToLibrary(project)
-                                    }
-                                    Button("Duplicate", systemImage: "plus.square.on.square") {
-                                        library.duplicate(project)
-                                    }
-                                    Divider()
-                                    Button("Delete", systemImage: "trash", role: .destructive) {
-                                        library.delete(project)
-                                    }
-                                }
+                                .contextMenu { menu(project) }
                         }
                     }
                     .padding(16)
                 }
             }
-            .overlay(alignment: .bottom) {
-                if let msg = toastMessage {
-                    Text(msg)
-                        .font(.subheadline.bold())
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(Theme.surfaceHigh, in: Capsule())
-                        .foregroundStyle(Theme.textPrimary)
-                        .padding(.bottom, 20)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .background(Theme.bg)
-            .navigationTitle("Create Wallpaper")
+            .snowBackground()
+            .navigationTitle("Maker")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { showTemplates = true } label: { Label("New wallpaper", systemImage: "plus") }
+                        Button { showTemplates = true } label: { Label("New Wallpaper", systemImage: "plus") }
                         Button { importing = true } label: { Label("Open .tendies", systemImage: "folder") }
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(Theme.accent)
+                        Image(systemName: "plus")
                     }
                 }
             }
@@ -73,11 +54,43 @@ struct GalleryView: View {
             .sheet(isPresented: $showTemplates) {
                 TemplatePicker { project in
                     showTemplates = false
+                    library.upsert(project)
                     editing = project
                 }
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
             }
+            .sheet(item: $shareURL) { ShareSheet(items: [$0.url]) }
+            .alert("Rename", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Name", text: $newName)
+                Button("Save") {
+                    if var p = renaming { p.name = newName; library.upsert(p) }
+                    renaming = nil
+                }
+                Button("Cancel", role: .cancel) { renaming = nil }
+            }
+            .confirmationDialog("Delete \(deleting?.name ?? "")?",
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    if let p = deleting { withAnimation { library.delete(p) } }
+                    deleting = nil
+                }
+            }
+            .onChange(of: incoming) { _, new in
+                if let new { editing = new; incoming = nil }
+            }
+            .toast($toast)
         }
+    }
+
+    @ViewBuilder
+    private func menu(_ project: WallpaperProject) -> some View {
+        Button("Add to Home", systemImage: "tray.and.arrow.down") { addToHome(project) }
+        Button("Share .tendies", systemImage: "square.and.arrow.up") { share(project) }
+        Button("Rename", systemImage: "pencil") { newName = project.name; renaming = project }
+        Button("Duplicate", systemImage: "plus.square.on.square") { library.duplicate(project) }
+        Divider()
+        Button("Delete", systemImage: "trash", role: .destructive) { deleting = project }
     }
 
     private func openTendies(_ result: Result<URL, Error>) {
@@ -86,54 +99,55 @@ struct GalleryView: View {
             library.upsert(project)
             editing = project
         } else {
-            withAnimation { toastMessage = "Couldn't read that .tendies" }
-            Task { try? await Task.sleep(for: .seconds(2)); withAnimation { toastMessage = nil } }
+            toast = "Couldn't read that file"
         }
     }
 
-    private func addToLibrary(_ project: WallpaperProject) {
+    private func share(_ project: WallpaperProject) {
+        Task { @MainActor in
+            do {
+                shareURL = IdentifiableURL(url: try TendiesExporter.export(project, fileName: project.name))
+            } catch {
+                toast = "Export failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func addToHome(_ project: WallpaperProject) {
         Task { @MainActor in
             do {
                 let url = try TendiesExporter.export(project, fileName: project.name)
-                PosterFuncs.shared.importwall(.success(url))
-                PosterFuncs.shared.refresh()
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
-                    toastMessage = "Added to Wallpapers Library"
-                }
-                try? await Task.sleep(for: .seconds(1.8))
-                withAnimation { toastMessage = nil }
+                let n = PosterFuncs.shared.importwall(.success(url))
+                toast = n > 0 ? "Added to Home" : "Couldn't add it. See logs."
             } catch {
-                withAnimation { toastMessage = "Export failed: \(error.localizedDescription)" }
-                try? await Task.sleep(for: .seconds(2.4))
-                withAnimation { toastMessage = nil }
+                toast = "Export failed: \(error.localizedDescription)"
             }
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "photo.stack")
-                .font(.system(size: 56))
-                .foregroundStyle(Theme.accent)
-            Text("No wallpapers yet")
-                .font(Theme.display(24, .semibold))
+        VStack(spacing: 14) {
+            Image(systemName: "paintbrush.pointed")
+                .font(.system(size: 44, weight: .light))
+                .foregroundStyle(Theme.accent2)
+            Text("Make your own")
+                .font(Theme.display(26))
                 .foregroundStyle(Theme.textPrimary)
-            Text("Tap + and build your first wallpaper\nfrom backgrounds, text and your photos.")
+            Text("Start from a template or a blank canvas.\nAdd text, shapes, photos and snow.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.textSecondary)
             Button {
                 showTemplates = true
             } label: {
-                Label("Create wallpaper", systemImage: "plus")
+                Text("New Wallpaper")
                     .font(.headline)
-                    .padding(.horizontal, 20).padding(.vertical, 12)
-                    .background(Theme.accent, in: Capsule())
-                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22).padding(.vertical, 12)
             }
-            .padding(.top, 8)
+            .buttonStyle(.glassProminent)
+            .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 120)
+        .padding(.top, 110)
     }
 }
 
@@ -146,13 +160,14 @@ struct ProjectThumbnail: View {
                 WallpaperCanvas(project: project,
                                 size: CGSize(width: geo.size.width,
                                              height: geo.size.width / project.device.aspect),
-                                animated: false)
+                                animated: false, showClock: true)
                     .allowsHitTesting(false)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous)
                         .strokeBorder(Theme.stroke, lineWidth: 1))
             }
             .aspectRatio(project.device.aspect, contentMode: .fit)
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
 
             Text(project.name)
                 .font(.subheadline.weight(.medium))
@@ -164,31 +179,17 @@ struct ProjectThumbnail: View {
 
 struct TemplatePicker: View {
     let onPick: (WallpaperProject) -> Void
-
-    private var templates: [(String, WallpaperProject)] {
-        [
-            ("Blank", { var p = WallpaperProject(name: String(localized: "New wallpaper"), background: .solid(.black)); p.layers = []; return p }()),
-            ("Sunset", WallpaperProject.starter()),
-            ("Midnight", {
-                var p = WallpaperProject(name: String(localized: "Midnight"), background: .gradient(.midnight))
-                var t = Layer(name: String(localized: "Date"), content: .text(TextSpec(string: String(localized: "Monday\nSeptember 29"), fontSize: 64, weight: 4)))
-                t.position = CGPoint(x: 0.5, y: 0.2)
-                p.layers = [t]
-                return p
-            }()),
-        ]
-    }
+    @Environment(\.dismiss) private var dismiss
+    private let templates = Templates.all
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 14)], spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: 16)], spacing: 18) {
                     ForEach(Array(templates.enumerated()), id: \.offset) { _, item in
                         Button { onPick(item.1) } label: {
-                            VStack(spacing: 8) {
-                                ProjectThumbnail(project: item.1)
-                            }
-                            .contentShape(Rectangle())
+                            ProjectThumbnail(project: item.1)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -196,8 +197,12 @@ struct TemplatePicker: View {
                 .padding(16)
             }
             .background(Theme.bg)
-            .navigationTitle("Start from a template")
+            .navigationTitle("Start From")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
         }
+        .preferredColorScheme(.dark)
     }
 }

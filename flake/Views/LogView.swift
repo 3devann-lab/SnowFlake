@@ -6,57 +6,58 @@
 import SwiftUI
 
 struct LogView: View {
-    @StateObject private var mgr = Man.shared
-    
+    @ObservedObject private var mgr = Man.shared
+
     var body: some View {
-        GeometryReader { geometry in
-            ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
-                    Text(mgr.logOutput)
-                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(mgr.logOutput.isEmpty ? "Nothing logged yet." : mgr.logOutput)
+                        .font(.system(size: 11, weight: .regular, design: .monospaced))
+                        .foregroundStyle(mgr.logOutput.isEmpty ? .secondary : .primary)
                         .multilineTextAlignment(.leading)
-                    Spacer()
-                        .id(0)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(height: 1).id("end")
                 }
-                .padding(3)
-                .padding(.top, 10)
-                .padding(.horizontal)
-                
+                .padding(14)
             }
-        }
-        .overlay(alignment: .topTrailing) {
-            Button {
-                UIPasteboard.general.string = mgr.logOutput
-            } label: {
-                // resorted to hstack bc Label() was making weird spacing in settings
-                HStack{
-                    Image(systemName: "clipboard.fill")
-                    Text("Copy")
-                }
-                    .font(.system(size: 15))
-                    .foregroundStyle(.white)
-                    .padding(7)
-                    .glassEffect(.regular.tint(.purple).interactive())
-                    .padding(10)
+            .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+            .onChange(of: mgr.logOutput) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
             }
-        }
-    }
-    public func presentShareSheet(with url: URL) {
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let window = windowScene.windows.first,
-           var topController = window.rootViewController {
-            
-            while let presentedViewController = topController.presentedViewController {
-                topController = presentedViewController
-            }
-            
-            let activityViewController = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            topController.present(activityViewController, animated: true)
         }
     }
 }
+
+enum Logs {
+    static func copy() {
+        UIPasteboard.general.string = header + Man.shared.logOutput
+    }
+
+    static func file() -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SnowFlake-log.txt")
+        do {
+            try (header + Man.shared.logOutput).write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private static var header: String {
+        let d = UIDevice.current
+        return "SnowFlake \(AppInfo.version) on \(d.model), iOS \(d.systemVersion)\n\n"
+    }
+}
+
 func print(_ e: String){
-    Man.shared.logOutput+="\(e)\n"
+    let line = "\(e)\n"
+    if Thread.isMainThread {
+        Man.shared.logOutput += line
+    } else {
+        DispatchQueue.main.async { Man.shared.logOutput += line }
+    }
 }
 
 #Preview {
