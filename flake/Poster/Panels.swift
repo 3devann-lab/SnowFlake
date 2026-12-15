@@ -152,6 +152,11 @@ struct GradientEditor: View {
     @Binding var spec: GradientSpec
     var onCommit: () -> Void = {}
 
+    private func edit(_ id: UUID, _ f: (inout GradientSpec.Stop) -> Void) {
+        guard let i = spec.stops.firstIndex(where: { $0.id == id }) else { return }
+        f(&spec.stops[i])
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -170,12 +175,15 @@ struct GradientEditor: View {
                 SliderRow(title: "Angle", value: $spec.angle, range: 0...360, format: "%.0f°", onCommit: onCommit)
             }
 
-            ForEach($spec.stops) { $stop in
+            ForEach(spec.stops) { stop in
                 HStack(spacing: 10) {
                     ColorPicker("", selection: Binding(
-                        get: { stop.color.color }, set: { stop.color = RGBAColor($0) }))
+                        get: { stop.color.color },
+                        set: { v in edit(stop.id) { $0.color = RGBAColor(v) } }))
                         .labelsHidden()
-                    Slider(value: $stop.location, in: 0...1) { if $0 { onCommit() } }
+                    Slider(value: Binding(
+                        get: { stop.location },
+                        set: { v in edit(stop.id) { $0.location = v } }), in: 0...1) { if $0 { onCommit() } }
                         .tint(Theme.accent)
                     if spec.stops.count > 2 {
                         Button {
