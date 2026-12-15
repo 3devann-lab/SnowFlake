@@ -70,7 +70,7 @@ public class FetchWallpapers{
             let dest = dir.appendingPathComponent(base).appendingPathExtension("tendies")
             try data.write(to: dest)
             print("[DW] downloaded \(base)")
-            return qf.importwall(.success(dest)) > 0
+            return (await qf.importAsync([dest]).first?.1 ?? 0) > 0
         } catch{
             print("[DW] can't download wallpaper: \(error.localizedDescription)")
             return false

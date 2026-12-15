@@ -157,23 +157,17 @@ struct WorseView: View {
 
     private func runImport(_ urls: [URL]) {
         busy = true
-        Task.detached(priority: .userInitiated) {
-            var total = 0
-            var failed: [String] = []
-            for url in urls {
-                let n = PosterFuncs.shared.importwall(.success(url))
-                total += n
-                if n == 0 { failed.append(url.deletingPathExtension().lastPathComponent) }
-            }
-            await MainActor.run {
-                busy = false
-                if failed.isEmpty {
-                    toast = total == 1 ? "Imported 1 wallpaper" : "Imported \(total) wallpapers"
-                } else if total == 0 {
-                    toast = "No wallpaper found in \(failed.joined(separator: ", ")). See logs."
-                } else {
-                    toast = "Imported \(total). Skipped \(failed.joined(separator: ", "))."
-                }
+        Task {
+            let results = await qf.importAsync(urls)
+            let total = results.reduce(0) { $0 + $1.1 }
+            let failed = results.filter { $0.1 == 0 }.map { $0.0.deletingPathExtension().lastPathComponent }
+            busy = false
+            if failed.isEmpty {
+                toast = total == 1 ? "Imported 1 wallpaper" : "Imported \(total) wallpapers"
+            } else if total == 0 {
+                toast = "No wallpaper found in \(failed.joined(separator: ", ")). See logs."
+            } else {
+                toast = "Imported \(total). Skipped \(failed.joined(separator: ", "))."
             }
         }
     }

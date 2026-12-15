@@ -65,13 +65,11 @@ struct RootView: View {
     private func addToHome(_ url: URL) {
         tab = 0
         busy = true
-        Task.detached(priority: .userInitiated) {
-            let n = PosterFuncs.shared.importwall(.success(url))
-            await MainActor.run {
-                busy = false
-                toast = n > 0 ? "Imported \(url.deletingPathExtension().lastPathComponent)"
-                              : "No wallpaper found in that file. See logs."
-            }
+        Task {
+            let n = await PosterFuncs.shared.importAsync([url]).first?.1 ?? 0
+            busy = false
+            toast = n > 0 ? "Imported \(url.deletingPathExtension().lastPathComponent)"
+                          : "No wallpaper found in that file. See logs."
         }
     }
 
