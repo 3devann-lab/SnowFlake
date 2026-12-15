@@ -20,6 +20,13 @@ struct RGBAColor: Codable, Hashable {
 
     var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
 
+    func alpha(_ v: Double) -> RGBAColor { RGBAColor(r: r, g: g, b: b, a: v) }
+
+    static func hex(_ h: UInt32, _ a: Double = 1) -> RGBAColor {
+        RGBAColor(r: Double((h >> 16) & 0xFF) / 255, g: Double((h >> 8) & 0xFF) / 255,
+                  b: Double(h & 0xFF) / 255, a: a)
+    }
+
     static let white = RGBAColor(r: 1, g: 1, b: 1)
     static let black = RGBAColor(r: 0, g: 0, b: 0)
     static let accent = RGBAColor(r: 0.36, g: 0.45, b: 0.98)
@@ -55,6 +62,28 @@ struct GradientSpec: Codable, Hashable {
         stops: [.init(color: RGBAColor(r: 0.05, g: 0.06, b: 0.12), location: 0),
                 .init(color: RGBAColor(r: 0.16, g: 0.20, b: 0.42), location: 1)],
         angle: 135)
+
+    static func make(_ colors: [UInt32], angle: Double = 90, kind: Kind = .linear) -> GradientSpec {
+        let n = max(1, colors.count - 1)
+        return GradientSpec(kind: kind,
+                            stops: colors.enumerated().map { .init(color: .hex($0.element), location: Double($0.offset) / Double(n)) },
+                            angle: angle)
+    }
+
+    static let presets: [(String, GradientSpec)] = [
+        ("Silent Night", make([0x0B1430, 0x1B2A55, 0x3B4F86], angle: 90)),
+        ("Evergreen", make([0x06140F, 0x0F2E22, 0x1E4A36], angle: 100)),
+        ("Cranberry", make([0x2A0509, 0x6E1220, 0xB3323F], angle: 110)),
+        ("Gold Leaf", make([0x1A1206, 0x5A4318, 0xC9A253], angle: 120)),
+        ("Frost", make([0xDDEBF6, 0x9EC3E2, 0x4F7BA8], angle: 90)),
+        ("Aurora", make([0x041018, 0x0F4C4A, 0x3FA37C, 0x9AD3B0], angle: 70)),
+        ("Candlelight", make([0x140804, 0x5E2408, 0xE08A3C], angle: 90, kind: .radial)),
+        ("Mulled", make([0x1B0610, 0x4A1230, 0x8C3550], angle: 135)),
+        ("Sunset", sunset),
+        ("Midnight", midnight),
+        ("Dusk", make([0x1D1A3A, 0x5B3F7A, 0xE0918A], angle: 90)),
+        ("Mono", make([0x0A0A0A, 0x2B2B2B], angle: 90)),
+    ]
 }
 
 enum BackgroundStyle: Codable, Hashable {
@@ -72,6 +101,20 @@ struct TextSpec: Codable, Hashable {
     var tracking: Double = 0
     var lineSpacing: Double = 0
     var alignment: Int = 1
+    var design: Int = 0
+    var gradient: GradientSpec? = nil
+    var caps: Bool = false
+
+    var fontDesign: Font.Design {
+        switch design { case 1: return .rounded; case 2: return .serif; case 3: return .monospaced; default: return .default }
+    }
+
+    static let fonts: [String] = [
+        "Didot", "Bodoni 72", "Baskerville", "Georgia", "Hoefler Text", "Cochin",
+        "Avenir Next", "Futura", "Gill Sans", "Optima", "Helvetica Neue", "Copperplate",
+        "American Typewriter", "Snell Roundhand", "Zapfino", "Savoye LET", "Party LET",
+        "Noteworthy", "Marker Felt", "Chalkduster", "Bradley Hand",
+    ]
 
     static let weights: [Font.Weight] = [
         .ultraLight, .thin, .light, .regular, .medium,
@@ -86,10 +129,101 @@ struct TextSpec: Codable, Hashable {
     }
 }
 
+extension TextSpec {
+    enum CodingKeys: String, CodingKey {
+        case string, fontName, fontSize, weight, color, tracking, lineSpacing, alignment, design, gradient, caps
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        string = try c.decodeIfPresent(String.self, forKey: .string) ?? "Text"
+        fontName = try c.decodeIfPresent(String.self, forKey: .fontName) ?? ""
+        fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize) ?? 96
+        weight = try c.decodeIfPresent(Int.self, forKey: .weight) ?? 5
+        color = try c.decodeIfPresent(RGBAColor.self, forKey: .color) ?? .white
+        tracking = try c.decodeIfPresent(Double.self, forKey: .tracking) ?? 0
+        lineSpacing = try c.decodeIfPresent(Double.self, forKey: .lineSpacing) ?? 0
+        alignment = try c.decodeIfPresent(Int.self, forKey: .alignment) ?? 1
+        design = try c.decodeIfPresent(Int.self, forKey: .design) ?? 0
+        gradient = try c.decodeIfPresent(GradientSpec.self, forKey: .gradient)
+        caps = try c.decodeIfPresent(Bool.self, forKey: .caps) ?? false
+    }
+}
+
+struct ShapeSpec: Codable, Hashable {
+    enum Kind: Int, Codable, CaseIterable {
+        case rect, rounded, circle, capsule, star, heart, line
+
+        var label: String {
+            switch self {
+            case .rect: return "Rectangle"
+            case .rounded: return "Rounded"
+            case .circle: return "Ellipse"
+            case .capsule: return "Capsule"
+            case .star: return "Star"
+            case .heart: return "Heart"
+            case .line: return "Line"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .rect: return "rectangle.fill"
+            case .rounded: return "app.fill"
+            case .circle: return "circle.fill"
+            case .capsule: return "capsule.fill"
+            case .star: return "star.fill"
+            case .heart: return "heart.fill"
+            case .line: return "line.diagonal"
+            }
+        }
+    }
+
+    var kind: Kind = .rounded
+    var width: Double = 520
+    var height: Double = 520
+    var corner: Double = 80
+    var color: RGBAColor = .white
+    var gradient: GradientSpec? = nil
+    var outline: Double = 0
+    var points: Int = 5
+}
+
+extension ShapeSpec {
+    enum CodingKeys: String, CodingKey { case kind, width, height, corner, color, gradient, outline, points }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(Kind.self, forKey: .kind) ?? .rounded
+        width = try c.decodeIfPresent(Double.self, forKey: .width) ?? 520
+        height = try c.decodeIfPresent(Double.self, forKey: .height) ?? 520
+        corner = try c.decodeIfPresent(Double.self, forKey: .corner) ?? 80
+        color = try c.decodeIfPresent(RGBAColor.self, forKey: .color) ?? .white
+        gradient = try c.decodeIfPresent(GradientSpec.self, forKey: .gradient)
+        outline = try c.decodeIfPresent(Double.self, forKey: .outline) ?? 0
+        points = try c.decodeIfPresent(Int.self, forKey: .points) ?? 5
+    }
+}
+
+struct ShadowSpec: Codable, Hashable {
+    var enabled: Bool = false
+    var color: RGBAColor = RGBAColor(r: 0, g: 0, b: 0, a: 0.55)
+    var radius: Double = 24
+    var x: Double = 0
+    var y: Double = 12
+}
+
+struct Adjust: Codable, Hashable {
+    var brightness: Double = 0
+    var contrast: Double = 1
+    var saturation: Double = 1
+    var blur: Double = 0
+
+    var isDefault: Bool { brightness == 0 && contrast == 1 && saturation == 1 && blur == 0 }
+}
+
 enum LayerContent: Codable, Hashable {
     case text(TextSpec)
     case photo(imageID: UUID, cornerRadius: Double)
     case sticker(symbol: String, color: RGBAColor)
+    case shape(ShapeSpec)
 }
 
 enum BlendMode: String, Codable, CaseIterable, Hashable {
@@ -114,6 +248,20 @@ enum BlendMode: String, Codable, CaseIterable, Hashable {
         case .darkenBlendMode: return String(localized: "Darken")
         case .linearDodgeBlendMode: return String(localized: "Linear Dodge")
         case .colorDodgeBlendMode: return String(localized: "Color Dodge")
+        }
+    }
+
+    var swiftUI: SwiftUI.BlendMode {
+        switch self {
+        case .normal: return .normal
+        case .screenBlendMode: return .screen
+        case .multiplyBlendMode: return .multiply
+        case .overlayBlendMode: return .overlay
+        case .exclusionBlendMode: return .exclusion
+        case .lightenBlendMode: return .lighten
+        case .darkenBlendMode: return .darken
+        case .linearDodgeBlendMode: return .plusLighter
+        case .colorDodgeBlendMode: return .colorDodge
         }
     }
 }
@@ -226,18 +374,24 @@ struct Layer: Identifiable, Codable, Hashable {
     var spin: SpinSpec = SpinSpec()
     var states: StateBehavior = StateBehavior()
     var animations: [CustomAnimation] = []
+    var shadow: ShadowSpec = ShadowSpec()
+    var adjust: Adjust = Adjust()
+    var locked: Bool = false
+    var flipX: Bool = false
 
     var symbolName: String {
         switch content {
         case .text: return "textformat"
         case .photo: return "photo"
         case .sticker: return "star"
+        case let .shape(s): return s.kind.symbol
         }
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, content, position, scale, rotation, opacity, isHidden
         case blend, depth, spin, states, animations
+        case shadow, adjust, locked, flipX
     }
 
     init(id: UUID = UUID(), name: String, content: LayerContent,
@@ -268,6 +422,10 @@ struct Layer: Identifiable, Codable, Hashable {
         spin = try c.decodeIfPresent(SpinSpec.self, forKey: .spin) ?? SpinSpec()
         states = try c.decodeIfPresent(StateBehavior.self, forKey: .states) ?? StateBehavior()
         animations = try c.decodeIfPresent([CustomAnimation].self, forKey: .animations) ?? []
+        shadow = try c.decodeIfPresent(ShadowSpec.self, forKey: .shadow) ?? ShadowSpec()
+        adjust = try c.decodeIfPresent(Adjust.self, forKey: .adjust) ?? Adjust()
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+        flipX = try c.decodeIfPresent(Bool.self, forKey: .flipX) ?? false
     }
 }
 
@@ -403,12 +561,14 @@ struct CustomAnimation: Identifiable, Codable, Hashable {
 }
 
 enum ParticleKind: String, Codable, CaseIterable, Hashable {
-    case none, snow, rain, sakura, embers, stars, confetti, bubbles
+    case none, snow, flakes, glitter, rain, sakura, embers, stars, confetti, bubbles
 
     var label: String {
         switch self {
         case .none: return String(localized: "None")
         case .snow: return String(localized: "Snow")
+        case .flakes: return String(localized: "Snowflakes")
+        case .glitter: return String(localized: "Gold dust")
         case .rain: return String(localized: "Rain")
         case .sakura: return String(localized: "Petals")
         case .embers: return String(localized: "Embers")
@@ -420,7 +580,9 @@ enum ParticleKind: String, Codable, CaseIterable, Hashable {
     var symbol: String {
         switch self {
         case .none: return "nosign"
-        case .snow: return "snowflake"
+        case .snow: return "cloud.snow"
+        case .flakes: return "snowflake"
+        case .glitter: return "sparkle"
         case .rain: return "cloud.rain"
         case .sakura: return "leaf"
         case .embers: return "flame"
@@ -486,12 +648,15 @@ struct DevicePreset: Codable, Hashable, Identifiable {
     var pixelSize: CGSize { CGSize(width: pixelWidth, height: pixelHeight) }
 
     static let all: [DevicePreset] = [
+        .init(name: "iPhone 17 Pro Max", pixelWidth: 1320, pixelHeight: 2868),
+        .init(name: "iPhone 17 / 17 Pro", pixelWidth: 1206, pixelHeight: 2622),
+        .init(name: "iPhone Air", pixelWidth: 1260, pixelHeight: 2736),
         .init(name: "iPhone 15/16 Pro Max", pixelWidth: 1290, pixelHeight: 2796),
         .init(name: "iPhone 15/16 Pro", pixelWidth: 1179, pixelHeight: 2556),
         .init(name: "iPhone 14/13 / mini", pixelWidth: 1170, pixelHeight: 2532),
         .init(name: "iPhone SE", pixelWidth: 750, pixelHeight: 1334),
     ]
-    static let `default` = all[0]
+    static let `default` = all[1]
 }
 
 enum ClockFont: String, Codable, CaseIterable, Hashable {
@@ -554,11 +719,15 @@ struct WallpaperProject: Identifiable, Codable, Hashable {
     var role: PosterRole = .lockScreen
     var particles: ParticleEffect = ParticleEffect()
     var reveal: RevealConfig = RevealConfig()
+    var bgAdjust: Adjust = Adjust()
+    var vignette: Double = 0
+    var grain: Double = 0
     var createdAt = Date()
     var modifiedAt = Date()
 
     enum CodingKeys: String, CodingKey {
         case id, name, background, layers, device, clock, role, particles, reveal, createdAt, modifiedAt
+        case bgAdjust, vignette, grain
     }
 
     init(id: UUID = UUID(), name: String = "Untitled",
@@ -586,11 +755,14 @@ struct WallpaperProject: Identifiable, Codable, Hashable {
         reveal = try c.decodeIfPresent(RevealConfig.self, forKey: .reveal) ?? RevealConfig()
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt) ?? Date()
+        bgAdjust = try c.decodeIfPresent(Adjust.self, forKey: .bgAdjust) ?? Adjust()
+        vignette = try c.decodeIfPresent(Double.self, forKey: .vignette) ?? 0
+        grain = try c.decodeIfPresent(Double.self, forKey: .grain) ?? 0
     }
 
     static func starter() -> WallpaperProject {
         var p = WallpaperProject(name: String(localized: "New wallpaper"), background: .gradient(.sunset))
-        var title = Layer(name: String(localized: "Title"), content: .text(TextSpec(string: "PosterLab", fontSize: 120, weight: 7)))
+        var title = Layer(name: String(localized: "Title"), content: .text(TextSpec(string: "Merry Christmas", fontSize: 110, weight: 6, design: 2)))
         title.position = CGPoint(x: 0.5, y: 0.42)
         p.layers = [title]
         return p

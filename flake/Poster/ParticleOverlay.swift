@@ -67,6 +67,9 @@ struct ParticleOverlay: View {
             sub.stroke(Circle().path(in: rect.insetBy(dx: w * 0.12, dy: w * 0.12)), with: .color(ui), lineWidth: w * 0.09)
         case .star:
             sub.fill(starPath(in: rect), with: .color(ui))
+        case .crystal:
+            sub.stroke(Path(ParticleSystem.crystalPath(in: rect).cgPath), with: .color(ui),
+                       style: StrokeStyle(lineWidth: w * 0.07, lineCap: .round))
         }
     }
 

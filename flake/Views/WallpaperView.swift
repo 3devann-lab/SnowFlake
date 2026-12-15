@@ -9,164 +9,208 @@ import GIFImage
 
 // lots of stuff below is inspired and from https://github.com/leminlimez/Pocket-Poster/blob/main/Pocket%20Poster/Views/NavigatorViews/ExploreView.swift
 struct WallpaperView: View{
-    @State public var waf = FetchWallpapers()
-    @State public var qf = PosterFuncs()
-    @State public var walls: [wallpapers] = []
-    @State public var query = ""
-    @State public var wallType = 0
-    @State public var wallDisplay = "custom"
-    @StateObject private var mgr = Man.shared
-    @State public var isimported = false
-    @State private var isalert: isalert?
+    private let waf = FetchWallpapers()
+    @State private var walls: [wallpapers] = []
+    @State private var cache: [Int: [wallpapers]] = [:]
+    @State private var query = ""
+    @State private var wallType = 0
+    @State private var loading = false
+    @State private var failure: String?
+    @State private var downloading: Set<String> = []
+    @State private var toast: String?
+    @AppStorage("ipadNoticeSeen") private var ipadNoticeSeen = false
+    @State private var showIpadNotice = false
+
+    private var kinds: [String] { ["custom", "apple"] }
+
+    private var shown: [wallpapers] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return walls }
+        return walls.filter {
+            $0.name.lowercased().contains(q)
+                || ($0.authors ?? "").lowercased().contains(q)
+                || ($0.description ?? "").lowercased().contains(q)
+        }
+    }
 
     var body: some View{
         ScrollView{
-            if walls.isEmpty{
-                ProgressView()
-                    .scaleEffect(1.75)
-            } else{
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260))]){
-                    VStack{
-                        Picker("", selection: $wallType){
-                            Text("Custom").tag(0)
-                            Text("Apple").tag(1)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    ForEach(walls){wall in
-                        if query == "" || wall.name.lowercased().contains(query.lowercased()) || (wall.authors ?? "").lowercased().contains(query.lowercased()){
-                            Walls(wall: wall){
-                                Task{
-                                    print("[DW] downloading \(wall.name)")
-                                    let success = await DownloadWallpaper(wall)
-                                    if success{
-                                        isalert = .importyay
-                                    } else if !success{
-                                        isalert = .importsad
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding()
+            Picker("Source", selection: $wallType){
+                Text("Custom").tag(0)
+                Text("Apple").tag(1)
             }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.top, 4)
+
+            content
+                .padding()
         }
-        .searchable(text: $query)
+        .refreshable { await load(force: true) }
+        .searchable(text: $query, prompt: "Search wallpapers")
         .navigationTitle("Explore")
         .snowBackground()
-        .onAppear{
-            loadWallpapers("custom")
+        .task { await load(force: false) }
+        .onChange(of: wallType){ _, _ in
+            Task { await load(force: false) }
         }
-        .onChange(of: wallType){old, new in
-            let map = [0: "custom", 1: "apple"]
-            wallDisplay = map[new]!
-            
-            walls = []
-            loadWallpapers(wallDisplay)
-        }
-        .alert(item: $isalert){e in
-            switch e{
-            case .importyay:
-                return Alert(title: Text("Imported Successfully!"), message: Text("The wallpaper will appear in the main view."), dismissButton: .default(Text("Dismiss")))
-            case .importsad:
-                return Alert(title: Text("Failed to import"), message: Text("Check your internet connection!"), dismissButton: .default(Text("Dismiss")))
-            case .iPad:
-                return Alert(title: Text("iPad rendering"),message: Text("iPads are not yet fully optimized for the explore tab yet, sorry! but you can still use it!"),dismissButton: .default(Text("Dismiss")))
+        .onAppear {
+            if UIDevice.current.userInterfaceIdiom == .pad && !ipadNoticeSeen {
+                showIpadNotice = true
             }
         }
+        .alert("iPad Layout", isPresented: $showIpadNotice) {
+            Button("OK") { ipadNoticeSeen = true }
+        } message: {
+            Text("Explore isn't fully tuned for iPad yet, but everything works.")
+        }
+        .toast($toast)
     }
-    
-    func loadWallpapers(_ type:String){
-        Task{
-            if UIDevice.current.userInterfaceIdiom == .pad{
-                isalert = .iPad
+
+    @ViewBuilder
+    private var content: some View {
+        if loading && walls.isEmpty {
+            ProgressView()
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 120)
+        } else if let failure, walls.isEmpty {
+            ContentUnavailableView {
+                Label("Couldn't Load Wallpapers", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(failure)
+            } actions: {
+                Button("Try Again") { Task { await load(force: true) } }
+                    .buttonStyle(.borderedProminent)
             }
-            walls = await waf.FetchWalls(type)
+            .padding(.top, 60)
+        } else if shown.isEmpty {
+            ContentUnavailableView.search(text: query)
+                .padding(.top, 60)
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14)], spacing: 14){
+                ForEach(shown){ wall in
+                    Walls(wall: wall, busy: downloading.contains(wall.url)){
+                        download(wall)
+                    }
+                }
+            }
         }
     }
 
-    @discardableResult
-    func DownloadWallpaper(_ wall: wallpapers) async -> Bool{
-        await waf.DownloadWallpaper(wall.url, wall.name)
+    private func load(force: Bool) async {
+        let type = wallType
+        if !force, let hit = cache[type] {
+            walls = hit
+            failure = nil
+            return
+        }
+        loading = true
+        failure = nil
+        if !force { walls = [] }
+        do {
+            let result = try await waf.FetchWalls(kinds[type])
+            guard type == wallType else { return }
+            cache[type] = result
+            walls = result
+        } catch {
+            guard type == wallType else { return }
+            failure = error.localizedDescription
+        }
+        loading = false
+    }
+
+    private func download(_ wall: wallpapers) {
+        guard !downloading.contains(wall.url) else { return }
+        downloading.insert(wall.url)
+        Task{
+            print("[DW] downloading \(wall.name)")
+            let ok = await waf.DownloadWallpaper(wall.url, wall.name)
+            downloading.remove(wall.url)
+            toast = ok ? "Added \(wall.name) to Home" : "Download failed. Check your connection."
+        }
     }
 }
 
 struct Walls: View{
     let wall: wallpapers
+    var busy = false
     let download: () -> Void
-    @State public var ispresent = false
+    @State private var animate = false
+
     var body: some View{
-        let preview = "https://raw.githubusercontent.com/SerStars/Nugget-Wallpapers/refs/heads/main/"+wall.preview
-            VStack(spacing: 0){
-                ZStack{
-                    Color.gray.opacity(0.4)
-                    if wall.IsGif(){
-                        GIFImage(url: preview, animate: $ispresent)
-                            .aspectRatio(contentMode: .fit)
-                            .frame(maxWidth: .infinity)
-                    } else{
-                        AsyncImage(url: URL(string: preview)){ image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(maxWidth: .infinity)
-                        } placeholder:{
-                            Color.gray
-                                .frame(height: 260)
+        let preview = FetchWallpapers.link(wall.preview)
+        ZStack(alignment: .bottom){
+            Group {
+                if wall.IsGif(), let preview {
+                    GIFImage(url: preview.absoluteString, animate: $animate)
+                        .aspectRatio(contentMode: .fit)
+                } else {
+                    AsyncImage(url: preview){ phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().aspectRatio(contentMode: .fit)
+                        case .failure:
+                            Image(systemName: "photo")
+                                .font(.largeTitle)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 300)
+                        default:
+                            ProgressView().frame(maxWidth: .infinity, minHeight: 300)
                         }
                     }
                 }
-                    .cornerRadius(40)
-                    .cornerRadius(40)
-                    .overlay(alignment: .bottom){
-                        Button(action: download){
-                            HStack{
-                                VStack{
-                                    Text(wall.name)
-                                        .multilineTextAlignment(.leading)
-                                        .fontWeight(.bold)
-                                    if wall.authors != nil{
-                                        Text(wall.authors!)
-                                            .multilineTextAlignment(.leading)
-                                    }
-                                    if wall.description != nil && wall.preview.contains("apple/"){
-                                        Text(wall.description!)
-                                            .multilineTextAlignment(.leading)
-                                    }
-                                }
-                                    .padding()
-                                Spacer()
-                                
-                                Image(systemName: "arrow.down.circle")
-                                    .resizable()
-                                    .padding()
-                                    .frame(width: 55, height: 55)
-                            }
-                                .padding(.horizontal)
-                                .foregroundStyle(.white)
-                                .glassEffect(.regular.interactive())
-                                .padding()
+            }
+            .frame(maxWidth: .infinity)
+            .background(Theme.surface)
+
+            Button(action: download){
+                HStack(alignment: .center, spacing: 12){
+                    VStack(alignment: .leading, spacing: 2){
+                        Text(wall.name)
+                            .font(.headline)
+                            .lineLimit(1)
+                        if let authors = wall.authors, !authors.isEmpty {
+                            Text(authors)
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(1)
+                        }
+                        if let d = wall.description, wall.preview.contains("apple/") {
+                            Text(d)
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.75))
+                                .lineLimit(2)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Group {
+                        if busy {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.system(size: 30))
+                        }
+                    }
+                    .frame(width: 34, height: 34)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(10)
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
         }
-        .onAppear{ispresent = true}
-        .onDisappear{ispresent = false}
-        .frame(minWidth: 260)
-        .background(Color(uiColor: .secondarySystemBackground))
-        .cornerRadius(50)
-        .padding(4)
+        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).strokeBorder(Theme.stroke))
+        .onAppear{ animate = true }
+        .onDisappear{ animate = false }
     }
 }
 
-enum isalert: Identifiable{
-    case importyay
-    case importsad
-    case iPad
-    
-    var id: Self{self}
-}
-
 #Preview{
-    WallpaperView().preferredColorScheme(.dark)
+    NavigationStack { WallpaperView() }.preferredColorScheme(.dark)
 }

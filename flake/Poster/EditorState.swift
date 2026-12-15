@@ -53,10 +53,6 @@ final class EditorState {
     func deleteSelected() {
         guard let id = selectedLayerID else { return }
         checkpoint()
-        if let layer = project.layers.first(where: { $0.id == id }),
-           case let .photo(imageID, _) = layer.content {
-            ImageStore.shared.delete(imageID)
-        }
         project.layers.removeAll { $0.id == id }
         selectedLayerID = project.layers.last?.id
     }
@@ -79,6 +75,33 @@ final class EditorState {
         guard project.layers.indices.contains(target) else { return }
         checkpoint()
         project.layers.swapAt(idx, target)
+    }
+
+    func moveLayers(from source: IndexSet, to destination: Int) {
+        var rev = Array(project.layers.reversed())
+        rev.move(fromOffsets: source, toOffset: destination)
+        checkpoint()
+        project.layers = rev.reversed()
+    }
+
+    func update(_ id: UUID, _ transform: (inout Layer) -> Void) {
+        guard let idx = project.layers.firstIndex(where: { $0.id == id }) else { return }
+        checkpoint()
+        transform(&project.layers[idx])
+    }
+
+    func toFront() {
+        guard let id = selectedLayerID, let idx = project.layers.firstIndex(where: { $0.id == id }) else { return }
+        checkpoint()
+        let l = project.layers.remove(at: idx)
+        project.layers.append(l)
+    }
+
+    func toBack() {
+        guard let id = selectedLayerID, let idx = project.layers.firstIndex(where: { $0.id == id }) else { return }
+        checkpoint()
+        let l = project.layers.remove(at: idx)
+        project.layers.insert(l, at: 0)
     }
 
     func updateSelected(_ transform: (inout Layer) -> Void) {

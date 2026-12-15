@@ -15,130 +15,144 @@ public class PosterFuncs: ObservableObject {
     @Published var imports: [imported] = []
     
     // MARK: IW/importwall
-    func importwall(_ source: Result<URL, Error>){
-        guard let docsurl = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {return}
-        let url = docsurl.appendingPathComponent("Wallpapers", isDirectory: true)
-        
-        // prepare for some bullllllshitttt!
-        switch source{
+    @discardableResult
+    func importwall(_ source: Result<URL, Error>) -> Int {
+        switch source {
         case .success(let file):
-            // boo hoo, do u have access
             let access = file.startAccessingSecurityScopedResource()
-            defer { if access{file.stopAccessingSecurityScopedResource()}}
-            do{
-                
-                let name = file.deletingPathExtension().lastPathComponent
-                // makes temp dir to extract to
-                let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
-                defer{ try? FileManager.default.removeItem(at: temp)}
-                
-                try FileManager.default.unzipItem(at: file, to: temp)
-                
-                // finds root folder
-                let top = try FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-                    .filter {$0.lastPathComponent != "__MACOSX"}
-                    .filter {$0.lastPathComponent != ".DS_Store"}
-                
-                // checks if is mercury (SUPER EVIL HELL) or normal
-                if let descdir = top.first(where: {
-                    let n = $0.lastPathComponent.lowercased()
-                    return n == "descriptors" || n == "descriptor"
-                }) {
-                    descriptorhelper(url, name, descdir)
+            defer { if access { file.stopAccessingSecurityScopedResource() } }
+            let name = cleanName(file.deletingPathExtension().lastPathComponent)
+            let temp = fm.temporaryDirectory.appendingPathComponent("iw-" + UUID().uuidString, isDirectory: true)
+            defer { try? fm.removeItem(at: temp) }
+            do {
+                try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+                let local = temp.appendingPathComponent("src.zip")
+                try fm.copyItem(at: file, to: local)
+                let count = importArchive(local, name: name, depth: 0)
+                if count == 0 {
+                    print("[IW] nothing to import in \(name). The file has no PosterBoard descriptors.")
                 }
-                else if let parentDir = top.first(where: { folder in
-                    guard let contents = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else {return false}
-                    return contents.contains {$0.lastPathComponent.lowercased() == "container"}
-                }),
-                let mpdir = try? FileManager.default.contentsOfDirectory(at: parentDir, includingPropertiesForKeys: nil).first(where: { $0.lastPathComponent.lowercased() == "container" }) {
-                    mercuryhelper(url, name, mpdir)
-                } else{
-                    print("[IW] can't import wallpaper, your wallpaper is most likely misconfigured.")
-                }
-
-            } catch{
+                refresh()
+                return count
+            } catch {
                 print("[IW] can't import wallpaper: \(error.localizedDescription)")
+                return 0
             }
-            
         case .failure(let error):
             print("[IW] can't import wallpaper: \(error.localizedDescription)")
+            return 0
         }
-        
     }
-    
-    
-    // MARK: MP/mercuryhelper
-    func mercuryhelper(_ url: URL, _ name: String, _ containerDir: URL){
+
+    private var fm: FileManager { .default }
+
+    private func importArchive(_ zip: URL, name: String, depth: Int) -> Int {
+        let out = zip.deletingLastPathComponent().appendingPathComponent("x-" + UUID().uuidString, isDirectory: true)
         do {
-            // find actual MP wallpaper inside all the extra folders
-            let enums = FileManager.default.enumerator(at: containerDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-            var descdir: URL?
-            while let fileURL = enums?.nextObject() as? URL {
-                if fileURL.lastPathComponent.lowercased() == "descriptors",
-                   fileURL.path.contains("com.apple.MercuryPoster") {
-                    descdir = fileURL
-                    break
+            try fm.createDirectory(at: out, withIntermediateDirectories: true)
+            try fm.unzipItem(at: zip, to: out)
+        } catch {
+            print("[IW] can't unzip \(name): \(error.localizedDescription)")
+            return 0
+        }
+        stripJunk(out)
+
+        let (normal, mercury) = findDescriptors(out)
+        var count = 0
+        if !normal.isEmpty, store(normal, name: name, mercury: false) { count += normal.count }
+        if !mercury.isEmpty, store(mercury, name: name, mercury: true) { count += mercury.count }
+        if count > 0 { return count }
+
+        guard depth < 3 else { return 0 }
+        for inner in files(out) where ["tendies", "zip"].contains(inner.pathExtension.lowercased()) {
+            let innerName = cleanName(inner.deletingPathExtension().lastPathComponent)
+            count += importArchive(inner, name: innerName, depth: depth + 1)
+        }
+        return count
+    }
+
+    private func stripJunk(_ root: URL) {
+        guard let e = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { return }
+        var junk: [URL] = []
+        for case let u as URL in e {
+            let n = u.lastPathComponent
+            if n == "__MACOSX" || n == ".DS_Store" || n.hasPrefix("._") {
+                junk.append(u)
+                if n == "__MACOSX" { e.skipDescendants() }
+            }
+        }
+        for u in junk { try? fm.removeItem(at: u) }
+    }
+
+    private func isDir(_ u: URL) -> Bool {
+        (try? u.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+
+    private func subdirs(_ u: URL) -> [URL] {
+        ((try? fm.contentsOfDirectory(at: u, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+            .filter { isDir($0) }
+    }
+
+    private func files(_ root: URL) -> [URL] {
+        guard let e = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
+        return e.compactMap { $0 as? URL }.filter { !isDir($0) }
+    }
+
+    private func looksLikeDescriptor(_ u: URL) -> Bool {
+        let names = ((try? fm.contentsOfDirectory(atPath: u.path)) ?? []).map { $0.lowercased() }
+        return names.contains("versions")
+            && (names.contains("com.apple.posterkit.role.identifier")
+                || names.contains("com.apple.posterkit.provider.descriptor.identifier")
+                || names.contains("providerinfo.plist"))
+    }
+
+    private func findDescriptors(_ root: URL) -> ([URL], [URL]) {
+        var normal: [URL] = [], mercury: [URL] = []
+        func add(_ d: URL) {
+            if d.path.lowercased().contains("com.apple.mercuryposter") { mercury.append(d) } else { normal.append(d) }
+        }
+        func walk(_ dir: URL) {
+            for d in subdirs(dir) {
+                let n = d.lastPathComponent.lowercased()
+                if n == "descriptors" || n == "descriptor" {
+                    for item in subdirs(d) { add(item) }
+                } else if looksLikeDescriptor(d) {
+                    add(d)
+                } else {
+                    walk(d)
                 }
             }
-            
-            guard let descdir = descdir else {
-                print("[MP] can't find mercury descriptors directory.")
-                return
-            }
+        }
+        if looksLikeDescriptor(root) { add(root) } else { walk(root) }
+        return (normal, mercury)
+    }
 
-            // ignores macos slop
-            let walldirs = try FileManager.default.contentsOfDirectory(at: descdir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-                .filter {(try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true}
-                .filter {$0.lastPathComponent != "__MACOSX"}
-                .filter {$0.lastPathComponent != ".DS_Store"}
-
-            // copies over descriptors under new uuid with _MP suffix
-            for folder in walldirs {
-                // makes parent
-                let fold = url.appendingPathComponent("\(name)__\(UUID().uuidString)_MP", isDirectory: true)
-                try FileManager.default.createDirectory(at: fold, withIntermediateDirectories: true)
-                 
-                // moves content into parent with random UUID wrapper
-                let final = fold.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.moveItem(at: folder, to: final)
-                refresh()
-                print("[MP] imported \(name)")
+    private func store(_ descs: [URL], name: String, mercury: Bool) -> Bool {
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return false }
+        let lib = docs.appendingPathComponent("Wallpapers", isDirectory: true)
+        let wrap = lib.appendingPathComponent("\(name)__\(UUID().uuidString)\(mercury ? "_MP" : "")", isDirectory: true)
+        do {
+            try fm.createDirectory(at: wrap, withIntermediateDirectories: true)
+            for d in descs {
+                let final = wrap.appendingPathComponent(UUID().uuidString.uppercased(), isDirectory: true)
+                try fm.moveItem(at: d, to: final)
+                if !mercury { randomizeWPIds(final) }
             }
+            print("[\(mercury ? "MP" : "DE")] imported \(name) (\(descs.count))")
+            return true
         } catch {
-            print("[MP] can't import mercury descriptor: \(error.localizedDescription)")
+            try? fm.removeItem(at: wrap)
+            print("[IW] can't store \(name): \(error.localizedDescription)")
+            return false
         }
     }
-    
-    
-    // MARK: DE/descriptorhelper
-    func descriptorhelper(_ url: URL, _ name: String, _ descdir: URL){
-        do{
-            // ignores macos slop
-            let walldirs = try FileManager.default.contentsOfDirectory(at: descdir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-                .filter {(try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true}
-                .filter {$0.lastPathComponent != "__MACOSX"}
-                .filter {$0.lastPathComponent != ".DS_Store"}
 
-            // copies over descriptors under new uuid
-            for folder in walldirs {
-                // makes parent
-                let fold = url.appendingPathComponent("\(name)__\(UUID().uuidString)", isDirectory: true)
-                try FileManager.default.createDirectory(at: fold, withIntermediateDirectories: true)
-                
-                // moves content into parent
-                let final = fold.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.moveItem(at: folder, to: final)
-                randomizeWPIds(final)
-                refresh()
-                print("[DE] imported \(name)")
-            }
-        }catch{
-            print("[DE] can't import descriptor: \(error.localizedDescription)")
-        }
+    private func cleanName(_ s: String) -> String {
+        let n = s.replacingOccurrences(of: "__", with: "_").trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? "Wallpaper" : n
     }
-    
-    
+
+
     // MARK: LC/list
     func list() -> [URL]{
         guard let docsurl = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {return []}
@@ -176,9 +190,9 @@ public class PosterFuncs: ObservableObject {
                 .filter {$0.lastPathComponent != ".DS_Store"}
                 if wrapper.lastPathComponent.hasSuffix("_MP"){
                     // its mercuryposter. FileManager.defaultl
-                    donen = mercurycopy(inner)
+                    if !mercurycopy(inner) { donem = false }
                 } else{
-                    donem = normalcopy(inner)
+                    if !normalcopy(inner) { donen = false }
                 }
             } catch {
                 print("[LC] can't list \(wrapper.lastPathComponent): \(error.localizedDescription)")
@@ -186,9 +200,7 @@ public class PosterFuncs: ObservableObject {
             }
         }
         // make sure both succeed
-        if donem && donen == true{
-            return true
-        } else{return false}
+        return donem && donen
     }
     
     
@@ -241,7 +253,7 @@ public class PosterFuncs: ObservableObject {
     private func randomizeWPIds(_ descrURL: URL) {
         let id = Int.random(in: 9999...99999)
         var descrFiles: [URL] = []
-        if let enumerator = FileManager.default.enumerator(at: descrURL, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]) {
+        if let enumerator = FileManager.default.enumerator(at: descrURL, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) {
             for case let fileURL as URL in enumerator {
                 let fileAtts = try? fileURL.resourceValues(forKeys: [.isRegularFileKey])
                 if fileAtts?.isRegularFile ?? false {
@@ -287,7 +299,9 @@ public class PosterFuncs: ObservableObject {
         do {
             // lists walls
             let urls = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil,options: [.skipsHiddenFiles])
-            return urls.map {imported(url: $0)}
+            return urls.filter { $0.hasDirectoryPath }
+                .map { imported(url: $0) }
+                .sorted { $0.added > $1.added }
         } catch {
             print("[LW] can't list imported wallpapers: \(error.localizedDescription)")
             return []
@@ -314,7 +328,7 @@ public class PosterFuncs: ObservableObject {
     }
 }
 // annoying
-struct imported: Identifiable {
+struct imported: Identifiable, Hashable {
     let url: URL
     var id: URL{url}
     var names: String {
@@ -323,5 +337,13 @@ struct imported: Identifiable {
             return String(name[..<e.lowerBound])
         }
         return name
+    }
+    var isMercury: Bool { url.lastPathComponent.hasSuffix("_MP") }
+    var count: Int {
+        ((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [])
+            .filter { !$0.hasPrefix(".") }.count
+    }
+    var added: Date {
+        (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
     }
 }

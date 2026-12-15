@@ -6,21 +6,68 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @State public var qf = PosterFuncs()
-    @State public var wf = d0gFuncs()
-    @StateObject private var mgr = Man.shared
+    private let wf = d0gFuncs()
+    @ObservedObject private var mgr = Man.shared
     @AppStorage("snowEnabled") private var snowEnabled = true
+    @AppStorage("snowAmount") private var snowAmount = 0.5
+    @AppStorage("palette") private var palette = Palette.evergreen.rawValue
+    @State private var toast: String?
+    @State private var shareLog: IdentifiableURL?
+    @State private var confirm: Reset?
+
+    enum Reset: Identifiable {
+        case collections, mercury
+        var id: Self { self }
+        var title: String {
+            self == .collections ? "Reset Collections?" : "Reset MercuryPoster?"
+        }
+    }
+
     var body: some View {
         Form{
             Section(header: Text("Appearance")){
-                Toggle("Snow", isOn: $snowEnabled)
+                Picker("Theme", selection: $palette) {
+                    ForEach(Palette.allCases) { p in
+                        HStack {
+                            Circle().fill(p.accent).frame(width: 12, height: 12)
+                            Text(p.label)
+                        }
+                        .tag(p.rawValue)
+                    }
+                }
+                Toggle("Snowfall", isOn: $snowEnabled)
+                if snowEnabled {
+                    HStack {
+                        Image(systemName: "snowflake").font(.footnote).foregroundStyle(.secondary)
+                        Slider(value: $snowAmount, in: 0...1)
+                        Image(systemName: "snowflake").font(.body).foregroundStyle(.secondary)
+                    }
+                }
             }
-            Section(header: Text("Logs")){
+            .rowStyle()
 
-                    LogView()
-                        .buttonStyle(.plain)
-                        .modifier(TerminalPlatter())
+            Section {
+                LogView()
+                    .modifier(TerminalPlatter())
+                    .listRowInsets(EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
+                HStack(spacing: 10) {
+                    logButton("Copy", "doc.on.doc") {
+                        Logs.copy()
+                        toast = "Logs copied"
+                    }
+                    logButton("Share", "square.and.arrow.up") {
+                        if let url = Logs.file() { shareLog = IdentifiableURL(url: url) }
+                    }
+                    logButton("Clear", "trash") {
+                        mgr.logOutput = ""
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 8, leading: 10, bottom: 8, trailing: 10))
+            } header: {
+                Text("Logs")
             }
+            .rowStyle()
+
             Section(header: Text("Cache Settings")){
                 TextField("PosterBoard Container Path", text: $mgr.pbpath, axis: .vertical).lineLimit(2)
 
@@ -30,49 +77,29 @@ struct SettingsView: View {
                         return
                     }
                     wf.save("com.apple.PosterBoard", mgr.pbpath)
+                    toast = "Path saved"
                 }.disabled(mgr.pbpath.isEmpty)
 
                 Button("Fetch Path"){
                     _=wf.reachContainers(skipcheck: true)
                 }
             }
-            Section(header: Text("PosterBoard Settings")){
+            .rowStyle()
 
-                Button("Reset Collections",role: .destructive){
-                    _=wf.reachContainers(skipcheck: true)
-                    let e = mgr.pbpath + mgr.pbextension
-                    let dir = URL(fileURLWithPath: e, isDirectory: true)
-                    do{
-                        for folders in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil){
-                            try FileManager.default.removeItem(at: folders)
-                        }
-                        print("[RM] reset collections")
-                    }catch{
-                        print("[RM] can't reset collections: \(error.localizedDescription)")
-                    }
-                }.disabled(mgr.pbpath.isEmpty)
-
-                Button("Reset MercuryPoster",role: .destructive){
-                    _=wf.reachContainers()
-                    let e = mgr.pbpath + mgr.mpextension
-                    let dir = URL(fileURLWithPath: e, isDirectory: true)
-                    do{
-                        for folders in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil){
-                            try FileManager.default.removeItem(at: folders)
-                        }
-                        print("[RM] reset mercury")
-                    }catch{
-                        print("[RM] can't reset mercury: \(error.localizedDescription)")
-                    }
-                }.disabled(mgr.pbpath.isEmpty)
-
+            Section(header: Text("PosterBoard")){
                 Button("Open PosterBoard"){
                     if let cls = NSClassFromString("LSApplicationWorkspace") as? NSObject.Type,
                        let workspace = cls.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject{
                         _ = workspace.perform(NSSelectorFromString("openApplicationWithBundleID:"), with: "com.apple.PosterBoard")
-                       }
+                    }
                 }
+                Button("Reset Collections", role: .destructive){ confirm = .collections }
+                    .disabled(mgr.pbpath.isEmpty)
+                Button("Reset MercuryPoster", role: .destructive){ confirm = .mercury }
+                    .disabled(mgr.pbpath.isEmpty)
             }
+            .rowStyle()
+
             Section(header: Text("Credits")){
                 CreditsView(name: "Squair", url: "https://github.com/squairdev", desc: "Main developer")
                 CreditsView(name: "lost", url: "https://github.com/lostfnm", desc: "Hotd0g exploit")
@@ -82,13 +109,58 @@ struct SettingsView: View {
                 CreditsView(name: "SerStars", url: "https://github.com/SerStars", desc: "Wallpaper repo")
                 CreditsView(name: "gerdaroot", url: "https://github.com/gerdaroot", desc: "PosterLab wallpaper maker (MIT)")
             }
+            .rowStyle()
+
+            Section {
+                Text("SnowFlake \(AppInfo.version)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+            }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle("Settings")
         .snowBackground()
+        .toast($toast)
+        .sheet(item: $shareLog) { ShareSheet(items: [$0.url]) }
+        .confirmationDialog(confirm?.title ?? "", isPresented: Binding(
+            get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
+            Button("Reset", role: .destructive) {
+                if let c = confirm { reset(c) }
+                confirm = nil
+            }
+        } message: {
+            Text("This removes every wallpaper in that PosterBoard store. It can't be undone.")
+        }
+    }
+
+    private func logButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func reset(_ which: Reset) {
+        _ = which == .collections ? wf.reachContainers(skipcheck: true) : wf.reachContainers()
+        let e = mgr.pbpath + (which == .collections ? mgr.pbextension : mgr.mpextension)
+        let dir = URL(fileURLWithPath: e, isDirectory: true)
+        let tag = which == .collections ? "collections" : "mercury"
+        do{
+            for folders in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil){
+                try FileManager.default.removeItem(at: folders)
+            }
+            print("[RM] reset \(tag)")
+            toast = "Reset done"
+        }catch{
+            print("[RM] can't reset \(tag): \(error.localizedDescription)")
+            toast = "Reset failed. See logs."
+        }
     }
 }
 
 #Preview {
-    SettingsView().preferredColorScheme(.dark)
+    NavigationStack { SettingsView() }.preferredColorScheme(.dark)
 }

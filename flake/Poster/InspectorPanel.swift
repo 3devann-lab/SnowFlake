@@ -3,22 +3,29 @@ import SwiftUI
 struct InspectorPanel: View {
     @Bindable var editor: EditorState
     @State private var showEffects = false
+    @State private var showAddAnimation = false
+    @State private var editingAnimation: IDBox? = nil
 
     var body: some View {
         ScrollView {
             if editor.selectedLayer == nil {
-                Text("Select a layer on the canvas.")
-                    .font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
-                    .padding(.top, 40)
+                VStack(spacing: 8) {
+                    Image(systemName: "hand.tap").font(.title2).foregroundStyle(Theme.textSecondary)
+                    Text("Tap a layer on the canvas to edit it.")
+                        .font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
+                }
+                .padding(.top, 50)
+                .frame(maxWidth: .infinity)
             } else {
                 VStack(spacing: 12) {
                     actions
-                    depthAndBlend
+                    contentControls
                     transform
+                    styleSection
+                    depthAndBlend
                     spinSection
                     animationsSection
                     statesSection
-                    contentControls
                 }
                 .padding(14)
             }
@@ -35,7 +42,12 @@ struct InspectorPanel: View {
             KeyPathPicker { kp in
                 guard let layer = editor.selectedLayer else { return }
                 editor.checkpoint()
-                let anim = CustomAnimation.starter(for: kp)
+                var anim = CustomAnimation.starter(for: kp)
+                if kp == .positionX || kp == .positionY {
+                    let base = kp == .positionX ? Double(layer.position.x) * TendiesExporter.docW
+                                                : Double(layer.position.y) * TendiesExporter.docH
+                    anim.keyframes = [AnimKeyframe(time: 0, value: base), AnimKeyframe(time: 1, value: base - 30)]
+                }
                 var updated = layer
                 updated.animations.append(anim)
                 editor.selectedLayer = updated
@@ -46,32 +58,148 @@ struct InspectorPanel: View {
         }
     }
 
-    @State private var showAddAnimation = false
-    @State private var editingAnimation: IDBox? = nil
+    private var sel: Layer? { editor.selectedLayer }
+
+    private func bind<T>(_ get: @escaping (Layer) -> T, _ set: @escaping (inout Layer, T) -> Void, _ fallback: T) -> Binding<T> {
+        Binding(get: { sel.map(get) ?? fallback },
+                set: { v in editor.updateSelected { set(&$0, v) } })
+    }
+
+    private func bindC<T>(_ get: @escaping (Layer) -> T, _ set: @escaping (inout Layer, T) -> Void, _ fallback: T) -> Binding<T> {
+        Binding(get: { sel.map(get) ?? fallback },
+                set: { v in editor.checkpoint(); editor.updateSelected { set(&$0, v) } })
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            actionButton("Effects", "wand.and.stars", tint: Theme.accent2) { showEffects = true }
+            actionButton("Copy", "plus.square.on.square") { editor.duplicateSelected() }
+            actionButton("Forward", "square.2.layers.3d.top.filled") { editor.moveSelected(by: 1) }
+            actionButton("Back", "square.2.layers.3d.bottom.filled") { editor.moveSelected(by: -1) }
+            actionButton(sel?.locked == true ? "Unlock" : "Lock", sel?.locked == true ? "lock.fill" : "lock.open") {
+                editor.checkpoint(); editor.updateSelected { $0.locked.toggle() }
+            }
+            actionButton("Delete", "trash", tint: .red) { editor.deleteSelected() }
+        }
+    }
+
+    private func actionButton(_ title: String, _ icon: String, tint: Color = Theme.textPrimary,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+                Text(title.loc).font(.system(size: 9, weight: .medium)).lineLimit(1)
+            }
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var transform: some View {
+        card("Position and size") {
+            SliderRow(title: "X", value: bind({ Double($0.position.x) * 100 }, { $0.position.x = CGFloat($1 / 100) }, 50),
+                      range: -20...120, format: "%.0f%%") { editor.checkpoint() }
+            SliderRow(title: "Y", value: bind({ Double($0.position.y) * 100 }, { $0.position.y = CGFloat($1 / 100) }, 50),
+                      range: -20...120, format: "%.0f%%") { editor.checkpoint() }
+            SliderRow(title: "Scale", value: bind({ $0.scale }, { $0.scale = $1 }, 1), range: 0.05...6, format: "%.2fx") { editor.checkpoint() }
+            SliderRow(title: "Rotation", value: bind({ $0.rotation * 180 / .pi }, { $0.rotation = $1 * .pi / 180 }, 0),
+                      range: -180...180, format: "%.0f°") { editor.checkpoint() }
+            SliderRow(title: "Opacity", value: bind({ $0.opacity }, { $0.opacity = $1 }, 1), range: 0...1) { editor.checkpoint() }
+            HStack(spacing: 8) {
+                chip("Center X", "arrow.left.and.right") { editor.checkpoint(); editor.updateSelected { $0.position.x = 0.5 } }
+                chip("Center Y", "arrow.up.and.down") { editor.checkpoint(); editor.updateSelected { $0.position.y = 0.5 } }
+                chip("Flip", "arrow.left.and.right.righttriangle.left.righttriangle.right") {
+                    editor.checkpoint(); editor.updateSelected { $0.flipX.toggle() }
+                }
+                chip("Straighten", "level") { editor.checkpoint(); editor.updateSelected { $0.rotation = 0 } }
+            }
+        }
+    }
+
+    private func chip(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Text(title.loc).font(.system(size: 9, weight: .medium)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .foregroundStyle(Theme.textPrimary)
+            .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var styleSection: some View {
+        card("Style") {
+            Toggle(isOn: bindC({ $0.shadow.enabled }, { $0.shadow.enabled = $1 }, false)) {
+                Text("Shadow or glow").font(.system(size: 13, weight: .medium))
+            }.tint(Theme.accent)
+            if sel?.shadow.enabled == true {
+                LabeledRow(title: "Color") {
+                    ColorPicker("", selection: bind({ $0.shadow.color.color }, { $0.shadow.color = RGBAColor($1) }, .black))
+                        .labelsHidden()
+                }
+                SliderRow(title: "Softness", value: bind({ $0.shadow.radius }, { $0.shadow.radius = $1 }, 24), range: 0...120, format: "%.0f") { editor.checkpoint() }
+                SliderRow(title: "Offset X", value: bind({ $0.shadow.x }, { $0.shadow.x = $1 }, 0), range: -80...80, format: "%.0f") { editor.checkpoint() }
+                SliderRow(title: "Offset Y", value: bind({ $0.shadow.y }, { $0.shadow.y = $1 }, 12), range: -80...80, format: "%.0f") { editor.checkpoint() }
+            }
+            SliderRow(title: "Blur", value: bind({ $0.adjust.blur }, { $0.adjust.blur = $1 }, 0), range: 0...60, format: "%.0f") { editor.checkpoint() }
+            SliderRow(title: "Brightness", value: bind({ $0.adjust.brightness }, { $0.adjust.brightness = $1 }, 0), range: -0.5...0.5) { editor.checkpoint() }
+            SliderRow(title: "Contrast", value: bind({ $0.adjust.contrast }, { $0.adjust.contrast = $1 }, 1), range: 0.5...1.8) { editor.checkpoint() }
+            SliderRow(title: "Saturation", value: bind({ $0.adjust.saturation }, { $0.adjust.saturation = $1 }, 1), range: 0...2) { editor.checkpoint() }
+        }
+    }
+
+    private var depthAndBlend: some View {
+        card("Depth and blending") {
+            Picker("", selection: bindC({ $0.depth }, { $0.depth = $1 }, .background)) {
+                ForEach(DepthPlane.allCases, id: \.self) { Text($0.label).tag($0) }
+            }.pickerStyle(.segmented)
+            LabeledRow(title: "Blend") {
+                Picker("", selection: bindC({ $0.blend }, { $0.blend = $1 }, .normal)) {
+                    ForEach(BlendMode.allCases, id: \.self) { Text($0.label).tag($0) }
+                }.pickerStyle(.menu).tint(Theme.accent)
+            }
+            Text("In front of clock puts the layer over the time, for the depth effect.")
+                .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    private var spinSection: some View {
+        card("Spin") {
+            Toggle(isOn: bindC({ $0.spin.enabled }, { $0.spin.enabled = $1 }, false)) {
+                Text("Spin forever").font(.system(size: 13, weight: .medium))
+            }.tint(Theme.accent)
+            if sel?.spin.enabled == true {
+                SliderRow(title: "Seconds per loop", value: bind({ $0.spin.duration }, { $0.spin.duration = $1 }, 30), range: 2...120, format: "%.0f") { editor.checkpoint() }
+                SliderRow(title: "Turns", value: bind({ $0.spin.turns }, { $0.spin.turns = $1 }, 1), range: 0.25...5, format: "%.2f") { editor.checkpoint() }
+                Toggle(isOn: bind({ $0.spin.clockwise }, { $0.spin.clockwise = $1 }, true)) {
+                    Text("Clockwise").font(.system(size: 13, weight: .medium))
+                }.tint(Theme.accent)
+            }
+        }
+    }
 
     private var animationsSection: some View {
-        card("Custom animations") {
-            if let layer = editor.selectedLayer, !layer.animations.isEmpty {
+        card("Animations") {
+            if let layer = sel, !layer.animations.isEmpty {
                 ForEach(layer.animations) { anim in
                     animationRow(anim)
                 }
             } else {
-                Text("No animations yet. Add one — any CoreAnimation keyPath with your own keyframes.")
+                Text("Add keyframe animations, or pick one from Effects. Use the play button above to preview.")
                     .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
             }
-
             Button {
                 showAddAnimation = true
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus.circle.fill")
-                    Text("Add animation")
-                }
-                .font(.system(size: 13, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .foregroundStyle(Theme.accent)
-                .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1))
+                Label("Add animation", systemImage: "plus")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .foregroundStyle(Theme.accent2)
+                    .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
         }
@@ -84,13 +212,13 @@ struct InspectorPanel: View {
             HStack(spacing: 10) {
                 Image(systemName: anim.keyPath.icon)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.accent2)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(anim.keyPath.label)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
-                    Text("\(anim.keyframes.count) kf · \(String(format: "%.1fs", anim.duration))\(anim.repeatForever ? " · ∞" : "")\(anim.autoreverses ? " · ↔" : "")")
+                    Text(animSummary(anim))
                         .font(.system(size: 10))
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -102,7 +230,7 @@ struct InspectorPanel: View {
                     editor.selectedLayer = layer
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.red.opacity(0.8))
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 .buttonStyle(.borderless)
                 Image(systemName: "chevron.right")
@@ -115,138 +243,76 @@ struct InspectorPanel: View {
         .buttonStyle(.plain)
     }
 
-    private var actions: some View {
-        HStack(spacing: 10) {
-            actionButton("Effects", "wand.and.stars", tint: Theme.accent) { showEffects = true }
-            actionButton("Duplicate", "plus.square.on.square") { editor.duplicateSelected() }
-            actionButton("Up", "arrow.up") { editor.moveSelected(by: 1) }
-            actionButton("Down", "arrow.down") { editor.moveSelected(by: -1) }
-            actionButton("Delete", "trash", tint: .red) { editor.deleteSelected() }
-        }
-    }
-
-    private func actionButton(_ title: String, _ icon: String, tint: Color = Theme.textPrimary,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                Text(title.loc).font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(tint)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-    }
-
-    private var depthAndBlend: some View {
-        card("Depth & blending") {
-            HStack {
-                Text("Layer").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textSecondary)
-                Spacer()
-                Picker("", selection: bindDepth) {
-                    ForEach(DepthPlane.allCases, id: \.self) { Text($0.label).tag($0) }
-                }.pickerStyle(.segmented)
-            }
-            HStack {
-                Text("Blend").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textSecondary)
-                Spacer()
-                Picker("", selection: bindBlend) {
-                    ForEach(BlendMode.allCases, id: \.self) { Text($0.label).tag($0) }
-                }.pickerStyle(.menu).tint(Theme.accent)
-            }
-        }
-    }
-
-    private var transform: some View {
-        card("Transform") {
-            SliderRow(title: "Opacity", value: bindOpacity, range: 0...1) { editor.checkpoint() }
-            SliderRow(title: "Scale", value: bindScale, range: 0.1...8, format: "%.2f×") { editor.checkpoint() }
-            SliderRow(title: "Rotation", value: bindRotationDeg, range: -180...180, format: "%.0f°") { editor.checkpoint() }
-        }
-    }
-
-    private var spinSection: some View {
-        card("Spin animation") {
-            Toggle(isOn: bindSpinEnabled) {
-                Text("Spin forever").font(.system(size: 13, weight: .medium))
-            }.tint(Theme.accent)
-            if editor.selectedLayer?.spin.enabled == true {
-                SliderRow(title: "Duration, s", value: bindSpinDuration, range: 3...120, format: "%.0f") { editor.checkpoint() }
-                SliderRow(title: "Turns", value: bindSpinTurns, range: 0.25...5, format: "%.2f") { editor.checkpoint() }
-                Toggle(isOn: bindSpinCW) { Text("Clockwise").font(.system(size: 13, weight: .medium)) }.tint(Theme.accent)
-            }
-        }
+    private func animSummary(_ a: CustomAnimation) -> String {
+        var parts = ["\(a.keyframes.count) keyframes", String(format: "%.1fs", a.duration)]
+        if a.repeatForever { parts.append("loops") }
+        if a.autoreverses { parts.append("reverses") }
+        return parts.joined(separator: ", ")
     }
 
     private var statesSection: some View {
-        card("Lock → Home transition") {
-            HStack {
-                Text("Movement").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textSecondary)
-                Spacer()
-                Picker("", selection: bindMove) {
+        card("Lock to Home transition") {
+            LabeledRow(title: "Movement") {
+                Picker("", selection: bindC({ $0.states.move }, { $0.states.move = $1 }, .none)) {
                     ForEach(HomeMove.allCases, id: \.self) { Text($0.label).tag($0) }
                 }.pickerStyle(.menu).tint(Theme.accent)
             }
-            Text("“Exits…” flies the object off-screen on the Home Screen. “Flies in…” means the object rests on the Home Screen and isn’t on the Lock Screen — it appears from off-screen during the transition.")
-                .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
-            Toggle(isOn: bindOnLock) { Text("Visible on Lock Screen").font(.system(size: 13, weight: .medium)) }.tint(Theme.accent)
-            Toggle(isOn: bindOnHome) { Text("Visible on Home Screen").font(.system(size: 13, weight: .medium)) }.tint(Theme.accent)
-            SliderRow(title: "Scale (Home Screen)", value: bindHomeScale, range: 0.2...2.5, format: "%.2f×") { editor.checkpoint() }
-            Text("Preview the transition in the emulator (▶︎ at the top, swipe up).")
+            Toggle(isOn: bindC({ $0.states.onLock }, { $0.states.onLock = $1 }, true)) {
+                Text("Visible on Lock Screen").font(.system(size: 13, weight: .medium))
+            }.tint(Theme.accent)
+            Toggle(isOn: bindC({ $0.states.onHome }, { $0.states.onHome = $1 }, true)) {
+                Text("Visible on Home Screen").font(.system(size: 13, weight: .medium))
+            }.tint(Theme.accent)
+            SliderRow(title: "Scale on Home Screen", value: bind({ $0.states.homeScale }, { $0.states.homeScale = $1 }, 1),
+                      range: 0.2...2.5, format: "%.2fx") { editor.checkpoint() }
+            Text("Preview the transition from the menu, then swipe up.")
                 .font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
         }
     }
 
     @ViewBuilder
     private var contentControls: some View {
-        if let layer = editor.selectedLayer {
+        if let layer = sel {
             switch layer.content {
-            case .text: textControls
-            case .photo: photoControls
-            case .sticker: stickerControls
+            case let .text(spec): TextControls(editor: editor, spec: spec)
+            case let .photo(_, radius): photoControls(radius)
+            case let .sticker(symbol, color): stickerControls(symbol, color)
+            case let .shape(spec): ShapeControls(editor: editor, spec: spec)
             }
         }
     }
 
-    private var textControls: some View {
-        card("Text") {
-            if case let .text(spec) = editor.selectedLayer?.content {
-                TextField("Text", text: Binding(
-                    get: { spec.string },
-                    set: { v in editor.updateSelected { if case var .text(s) = $0.content { s.string = v; $0.content = .text(s) } } }))
-                    .textFieldStyle(.roundedBorder).foregroundStyle(.black)
-                SliderRow(title: "Font size", value: Binding(
-                    get: { spec.fontSize },
-                    set: { v in editor.updateSelected { if case var .text(s) = $0.content { s.fontSize = v; $0.content = .text(s) } } }),
-                          range: 20...300, format: "%.0f")
-                ColorPicker("Color", selection: Binding(
-                    get: { spec.color.color },
-                    set: { v in editor.updateSelected { if case var .text(s) = $0.content { s.color = RGBAColor(v); $0.content = .text(s) } } }))
-                    .foregroundStyle(Theme.textPrimary)
-            }
-        }
-    }
-
-    private var photoControls: some View {
+    private func photoControls(_ radius: Double) -> some View {
         card("Photo") {
-            if case let .photo(id, radius) = editor.selectedLayer?.content {
-                SliderRow(title: "Corner radius", value: Binding(
-                    get: { radius },
-                    set: { v in editor.updateSelected { if case let .photo(pid, _) = $0.content { $0.content = .photo(imageID: pid, cornerRadius: v) } } }),
-                          range: 0...200, format: "%.0f")
-                Text("id: \(id.uuidString.prefix(8))").font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
-            }
+            SliderRow(title: "Corner radius", value: Binding(
+                get: { radius },
+                set: { v in editor.updateSelected { if case let .photo(pid, _) = $0.content { $0.content = .photo(imageID: pid, cornerRadius: v) } } }),
+                      range: 0...300, format: "%.0f") { editor.checkpoint() }
         }
     }
 
-    private var stickerControls: some View {
-        card("Sticker") {
-            if case let .sticker(symbol, color) = editor.selectedLayer?.content {
-                Text(symbol).font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
-                ColorPicker("Color", selection: Binding(
+    private func stickerControls(_ symbol: String, _ color: RGBAColor) -> some View {
+        card("Symbol") {
+            HStack {
+                Image(systemName: symbol).font(.title2).foregroundStyle(color.color).frame(width: 40)
+                TextField("SF Symbol name", text: Binding(
+                    get: { symbol },
+                    set: { v in
+                        let name = v.trimmingCharacters(in: .whitespaces).lowercased()
+                        guard UIImage(systemName: name) != nil else { return }
+                        editor.updateSelected { if case let .sticker(_, c) = $0.content { $0.content = .sticker(symbol: name, color: c) } }
+                    }))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 13, design: .monospaced))
+                    .padding(8)
+                    .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 8))
+            }
+            LabeledRow(title: "Color") {
+                ColorPicker("", selection: Binding(
                     get: { color.color },
                     set: { v in editor.updateSelected { if case let .sticker(sym, _) = $0.content { $0.content = .sticker(symbol: sym, color: RGBAColor(v)) } } }))
-                    .foregroundStyle(Theme.textPrimary)
+                    .labelsHidden()
             }
         }
     }
@@ -259,52 +325,148 @@ struct InspectorPanel: View {
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading).panelCard()
     }
+}
 
-    private var bindDepth: Binding<DepthPlane> {
-        .init(get: { editor.selectedLayer?.depth ?? .background },
-              set: { v in editor.checkpoint(); editor.updateSelected { $0.depth = v } })
+struct TextControls: View {
+    @Bindable var editor: EditorState
+    let spec: TextSpec
+
+    private func set(_ f: @escaping (inout TextSpec) -> Void) {
+        editor.updateSelected { if case var .text(s) = $0.content { f(&s); $0.content = .text(s) } }
     }
-    private var bindBlend: Binding<BlendMode> {
-        .init(get: { editor.selectedLayer?.blend ?? .normal },
-              set: { v in editor.checkpoint(); editor.updateSelected { $0.blend = v } })
+
+    private func b<T>(_ kp: WritableKeyPath<TextSpec, T>) -> Binding<T> {
+        Binding(get: { spec[keyPath: kp] }, set: { v in set { $0[keyPath: kp] = v } })
     }
-    private var bindOpacity: Binding<Double> {
-        .init(get: { editor.selectedLayer?.opacity ?? 1 }, set: { v in editor.updateSelected { $0.opacity = v } })
+
+    private var fontLabel: String {
+        if !spec.fontName.isEmpty { return spec.fontName }
+        return ["System", "Rounded", "Serif", "Mono"][min(max(spec.design, 0), 3)]
     }
-    private var bindScale: Binding<Double> {
-        .init(get: { editor.selectedLayer?.scale ?? 1 }, set: { v in editor.updateSelected { $0.scale = v } })
+
+    var body: some View {
+        SectionCardPublic(title: "Text") {
+            TextField("Text", text: b(\.string), axis: .vertical)
+                .lineLimit(1...4)
+                .padding(10)
+                .background(Theme.surfaceHigh, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            LabeledRow(title: "Font") {
+                Menu {
+                    Section("System") {
+                        ForEach(Array(["System", "Rounded", "Serif", "Mono"].enumerated()), id: \.offset) { i, name in
+                            Button(name) { editor.checkpoint(); set { $0.fontName = ""; $0.design = i } }
+                        }
+                    }
+                    Section("Fonts") {
+                        ForEach(TextSpec.fonts, id: \.self) { f in
+                            Button(f) { editor.checkpoint(); set { $0.fontName = f } }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(fontLabel).font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10))
+                    }
+                    .foregroundStyle(Theme.accent2)
+                }
+            }
+
+            SliderRow(title: "Size", value: b(\.fontSize), range: 16...400, format: "%.0f") { editor.checkpoint() }
+            if spec.fontName.isEmpty {
+                SliderRow(title: "Weight", value: Binding(get: { Double(spec.weight) }, set: { v in set { $0.weight = Int(v.rounded()) } }),
+                          range: 0...8, format: "%.0f") { editor.checkpoint() }
+            }
+            SliderRow(title: "Letter spacing", value: b(\.tracking), range: -10...60, format: "%.0f") { editor.checkpoint() }
+            SliderRow(title: "Line spacing", value: b(\.lineSpacing), range: -20...80, format: "%.0f") { editor.checkpoint() }
+
+            Picker("", selection: Binding(get: { spec.alignment }, set: { v in editor.checkpoint(); set { $0.alignment = v } })) {
+                Image(systemName: "text.alignleft").tag(0)
+                Image(systemName: "text.aligncenter").tag(1)
+                Image(systemName: "text.alignright").tag(2)
+            }
+            .pickerStyle(.segmented)
+
+            Toggle(isOn: Binding(get: { spec.caps }, set: { v in editor.checkpoint(); set { $0.caps = v } })) {
+                Text("All caps").font(.system(size: 13, weight: .medium))
+            }.tint(Theme.accent)
+
+            Toggle(isOn: Binding(get: { spec.gradient != nil },
+                                 set: { v in editor.checkpoint(); set { $0.gradient = v ? GradientSpec.make([0xFFF3D1, 0xD9B46A], angle: 90) : nil } })) {
+                Text("Gradient fill").font(.system(size: 13, weight: .medium))
+            }.tint(Theme.accent)
+
+            if let g = spec.gradient {
+                GradientSwatches(selected: g) { p in editor.checkpoint(); set { $0.gradient = p } }
+                GradientEditor(spec: Binding(get: { g }, set: { v in set { $0.gradient = v } })) { editor.checkpoint() }
+            } else {
+                LabeledRow(title: "Color") {
+                    ColorPicker("", selection: Binding(get: { spec.color.color }, set: { v in set { $0.color = RGBAColor(v) } }))
+                        .labelsHidden()
+                }
+            }
+        }
     }
-    private var bindRotationDeg: Binding<Double> {
-        .init(get: { (editor.selectedLayer?.rotation ?? 0) * 180 / .pi },
-              set: { v in editor.updateSelected { $0.rotation = v * .pi / 180 } })
+}
+
+struct ShapeControls: View {
+    @Bindable var editor: EditorState
+    let spec: ShapeSpec
+
+    private func set(_ f: @escaping (inout ShapeSpec) -> Void) {
+        editor.updateSelected { if case var .shape(s) = $0.content { f(&s); $0.content = .shape(s) } }
     }
-    private var bindSpinEnabled: Binding<Bool> {
-        .init(get: { editor.selectedLayer?.spin.enabled ?? false },
-              set: { v in editor.checkpoint(); editor.updateSelected { $0.spin.enabled = v } })
+
+    private func b<T>(_ kp: WritableKeyPath<ShapeSpec, T>) -> Binding<T> {
+        Binding(get: { spec[keyPath: kp] }, set: { v in set { $0[keyPath: kp] = v } })
     }
-    private var bindSpinDuration: Binding<Double> {
-        .init(get: { editor.selectedLayer?.spin.duration ?? 30 }, set: { v in editor.updateSelected { $0.spin.duration = v } })
-    }
-    private var bindSpinTurns: Binding<Double> {
-        .init(get: { editor.selectedLayer?.spin.turns ?? 1 }, set: { v in editor.updateSelected { $0.spin.turns = v } })
-    }
-    private var bindSpinCW: Binding<Bool> {
-        .init(get: { editor.selectedLayer?.spin.clockwise ?? true }, set: { v in editor.updateSelected { $0.spin.clockwise = v } })
-    }
-    private var bindOnLock: Binding<Bool> {
-        .init(get: { editor.selectedLayer?.states.onLock ?? true },
-              set: { v in editor.checkpoint(); editor.updateSelected { $0.states.onLock = v } })
-    }
-    private var bindOnHome: Binding<Bool> {
-        .init(get: { editor.selectedLayer?.states.onHome ?? true },
-              set: { v in editor.checkpoint(); editor.updateSelected { $0.states.onHome = v } })
-    }
-    private var bindMove: Binding<HomeMove> {
-        .init(get: { editor.selectedLayer?.states.move ?? .none },
-              set: { v in editor.checkpoint(); editor.updateSelected { $0.states.move = v } })
-    }
-    private var bindHomeScale: Binding<Double> {
-        .init(get: { editor.selectedLayer?.states.homeScale ?? 1 }, set: { v in editor.updateSelected { $0.states.homeScale = v } })
+
+    var body: some View {
+        SectionCardPublic(title: "Shape") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(ShapeSpec.Kind.allCases, id: \.self) { k in
+                        let on = spec.kind == k
+                        Button { editor.checkpoint(); set { $0.kind = k } } label: {
+                            Image(systemName: k.symbol)
+                                .font(.system(size: 16, weight: .semibold))
+                                .frame(width: 44, height: 40)
+                                .foregroundStyle(on ? Theme.accent2 : Theme.textPrimary)
+                                .background(on ? Theme.accent.opacity(0.22) : Theme.surfaceHigh,
+                                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            SliderRow(title: "Width", value: b(\.width), range: 10...1600, format: "%.0f") { editor.checkpoint() }
+            if spec.kind != .line {
+                SliderRow(title: "Height", value: b(\.height), range: 10...2400, format: "%.0f") { editor.checkpoint() }
+            }
+            if spec.kind == .rounded {
+                SliderRow(title: "Corner radius", value: b(\.corner), range: 0...600, format: "%.0f") { editor.checkpoint() }
+            }
+            if spec.kind == .star {
+                SliderRow(title: "Points", value: Binding(get: { Double(spec.points) }, set: { v in set { $0.points = Int(v.rounded()) } }),
+                          range: 3...12, format: "%.0f") { editor.checkpoint() }
+            }
+            SliderRow(title: spec.kind == .line ? "Thickness" : "Outline (0 is filled)", value: b(\.outline), range: 0...80, format: "%.0f") { editor.checkpoint() }
+
+            Toggle(isOn: Binding(get: { spec.gradient != nil },
+                                 set: { v in editor.checkpoint(); set { $0.gradient = v ? GradientSpec.presets[3].1 : nil } })) {
+                Text("Gradient fill").font(.system(size: 13, weight: .medium))
+            }.tint(Theme.accent)
+
+            if let g = spec.gradient {
+                GradientSwatches(selected: g) { p in editor.checkpoint(); set { $0.gradient = p } }
+                GradientEditor(spec: Binding(get: { g }, set: { v in set { $0.gradient = v } })) { editor.checkpoint() }
+            } else {
+                LabeledRow(title: "Color") {
+                    ColorPicker("", selection: Binding(get: { spec.color.color }, set: { v in set { $0.color = RGBAColor(v) } }))
+                        .labelsHidden()
+                }
+            }
+        }
     }
 }
 
@@ -507,7 +669,7 @@ struct CustomAnimationEditor: View {
                 keyframeRow(bind, kf.id)
             }
 
-            Text("Time: 0 = animation start, 1 = animation end. Value is in CoreAnimation units — same keyPath you'd use in CAPlayground.")
+            Text("Time runs from 0 (start) to 1 (end). Values use Core Animation units: points for position, radians for rotation.")
                 .font(.system(size: 10))
                 .foregroundStyle(Theme.textSecondary)
         }

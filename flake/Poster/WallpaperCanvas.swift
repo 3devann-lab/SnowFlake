@@ -7,27 +7,32 @@ struct WallpaperCanvas: View {
     var animated: Bool = true
 
     var stateProgress: Double? = nil
+    var playAnims: Bool = false
+    var showClock: Bool = false
+    var onSize: ((UUID, CGSize) -> Void)? = nil
 
-    private var scale: CGFloat { size.width / 1000 }
+    private var k: CGFloat { size.width / 1000 }
 
-    private var anySpinning: Bool { project.layers.contains { $0.spin.enabled && !$0.isHidden } }
+    private var needsClock: Bool {
+        animated && project.layers.contains {
+            !$0.isHidden && ($0.spin.enabled || (playAnims && !$0.animations.isEmpty))
+        }
+    }
 
     var body: some View {
-
-        TimelineView(.animation(paused: !(animated && anySpinning))) { timeline in
+        TimelineView(.animation(paused: !needsClock)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             ZStack {
                 background
-                ForEach(project.layers) { layer in
-                    if !layer.isHidden {
-                        let st = stateEffect(layer)
-                        layerView(layer)
-                            .rotationEffect(spinAngle(layer, t))
-                            .scaleEffect(st.scale)
-                            .position(x: (layer.position.x + st.dx) * size.width,
-                                      y: (layer.position.y + st.dy) * size.height)
-                            .opacity(layer.opacity * st.opacity)
-                    }
+                ForEach(project.layers.filter { $0.depth != .foreground }) { layer in
+                    if !layer.isHidden { placed(layer, t) }
+                }
+                if showClock {
+                    ClockOverlay(clock: project.clock, size: size)
+                        .allowsHitTesting(false)
+                }
+                ForEach(project.layers.filter { $0.depth == .foreground }) { layer in
+                    if !layer.isHidden { placed(layer, t) }
                 }
                 if animated, project.particles.kind != .none {
                     ParticleOverlay(effect: project.particles, size: size)
@@ -38,11 +43,52 @@ struct WallpaperCanvas: View {
         }
     }
 
-    private func spinAngle(_ layer: Layer, _ t: TimeInterval) -> Angle {
-        guard animated, layer.spin.enabled, layer.spin.duration > 0 else { return .zero }
+    private func placed(_ layer: Layer, _ t: TimeInterval) -> some View {
+        let st = stateEffect(layer)
+        let an = animEffect(layer, t)
+        let x = an.x ?? (layer.position.x + st.dx)
+        let y = an.y ?? (layer.position.y + st.dy)
+        let rot = an.rot ?? (layer.rotation + spinAngle(layer, t))
+        return LayerBody(layer: layer, k: k)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { s in
+                onSize?(layer.id, s)
+            }
+            .scaleEffect(x: CGFloat(layer.scale) * st.scale * an.sx, y: CGFloat(layer.scale) * st.scale * an.sy)
+            .rotationEffect(.radians(rot))
+            .opacity(layer.opacity * st.opacity * an.opacity)
+            .blendMode(layer.blend.swiftUI)
+            .position(x: x * size.width, y: y * size.height)
+    }
+
+    private func spinAngle(_ layer: Layer, _ t: TimeInterval) -> Double {
+        guard animated, layer.spin.enabled, layer.spin.duration > 0 else { return 0 }
         let dir = layer.spin.clockwise ? 1.0 : -1.0
         let turns = (t / layer.spin.duration) * layer.spin.turns
-        return .radians(dir * turns.truncatingRemainder(dividingBy: 1) * 2 * .pi)
+        return dir * turns.truncatingRemainder(dividingBy: 1) * 2 * .pi
+    }
+
+    private struct Anim {
+        var x: CGFloat?, y: CGFloat?, rot: Double?
+        var sx: CGFloat = 1, sy: CGFloat = 1, opacity: Double = 1
+    }
+
+    private func animEffect(_ layer: Layer, _ t: TimeInterval) -> Anim {
+        var r = Anim()
+        guard animated, playAnims else { return r }
+        for a in layer.animations {
+            guard let v = AnimEval.value(a, at: t) else { continue }
+            switch a.keyPath {
+            case .positionX: r.x = CGFloat(v / TendiesExporter.docW)
+            case .positionY: r.y = CGFloat(v / TendiesExporter.docH)
+            case .opacity: r.opacity = min(max(v, 0), 1) / max(layer.opacity, 0.001)
+            case .rotationZ: r.rot = v
+            case .scale: r.sx *= CGFloat(v); r.sy *= CGFloat(v)
+            case .scaleX: r.sx *= CGFloat(v)
+            case .scaleY: r.sy *= CGFloat(v)
+            default: break
+            }
+        }
+        return r
     }
 
     private func stateEffect(_ layer: Layer) -> (dx: CGFloat, dy: CGFloat, opacity: Double, scale: CGFloat) {
@@ -58,8 +104,32 @@ struct WallpaperCanvas: View {
         return (CGFloat(curX - layer.position.x), CGFloat(curY - layer.position.y), opacity, CGFloat(scale))
     }
 
-    @ViewBuilder
     private var background: some View {
+        let a = project.bgAdjust
+        return ZStack {
+            backgroundFill
+                .brightness(a.brightness)
+                .contrast(a.contrast)
+                .saturation(a.saturation)
+                .blur(radius: CGFloat(a.blur) * k, opaque: true)
+            if project.vignette > 0 {
+                RadialGradient(colors: [.clear, .black.opacity(min(1, project.vignette))],
+                               center: .center, startRadius: size.width * 0.25,
+                               endRadius: max(size.width, size.height) * 0.75)
+            }
+            if project.grain > 0 {
+                Image(uiImage: Grain.texture)
+                    .resizable(resizingMode: .tile)
+                    .blendMode(.overlay)
+                    .opacity(project.grain * 0.6)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+    }
+
+    @ViewBuilder
+    private var backgroundFill: some View {
         switch project.background {
         case let .solid(color):
             color.color
@@ -101,50 +171,57 @@ struct WallpaperCanvas: View {
         return start ? UnitPoint(x: 0.5 - dx, y: 0.5 - dy)
                      : UnitPoint(x: 0.5 + dx, y: 0.5 + dy)
     }
+}
 
-    @ViewBuilder
-    private func layerView(_ layer: Layer) -> some View {
-        Group {
-            switch layer.content {
-            case let .text(spec):
-                textView(spec)
-                    .scaleEffect(layer.scale)
-            case let .photo(imageID, cornerRadius):
-                if let img = ImageStore.shared.load(imageID) {
-
-                    let aspect = img.size.height > 0 ? img.size.width / img.size.height : 1
-                    let w = 600 * scale
-                    let h = w / max(0.25, min(4, aspect))
-                    Image(uiImage: img)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: w, height: h)
-                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius * scale, style: .continuous))
-                        .scaleEffect(layer.scale)
+enum Grain {
+    static let texture: UIImage = {
+        let side = 160
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 1
+        fmt.opaque = true
+        var g = SystemRandomNumberGenerator()
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { ctx in
+            for y in 0..<side {
+                for x in 0..<side {
+                    let v = CGFloat.random(in: 0.3...0.7, using: &g)
+                    ctx.cgContext.setFillColor(gray: v, alpha: 1)
+                    ctx.cgContext.fill(CGRect(x: x, y: y, width: 1, height: 1))
                 }
-            case let .sticker(symbol, color):
-                Image(systemName: symbol)
-                    .font(.system(size: 240 * scale, weight: .semibold))
-                    .foregroundStyle(color.color)
-                    .scaleEffect(layer.scale)
             }
         }
-        .rotationEffect(.radians(layer.rotation))
+    }()
+}
+
+struct ClockOverlay: View {
+    let clock: ClockStyle
+    let size: CGSize
+    var date = Date()
+
+    var body: some View {
+        VStack(spacing: size.width * 0.005) {
+            Text(date, format: .dateTime.weekday(.wide).day().month(.wide))
+                .font(.system(size: size.width * 0.045, weight: .semibold))
+                .foregroundStyle(color.opacity(0.92))
+            Text(date, format: .dateTime.hour().minute())
+                .font(font(size.width * 0.235))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        .position(x: size.width / 2, y: size.height * 0.2)
     }
 
-    @ViewBuilder
-    private func textView(_ spec: TextSpec) -> some View {
-        let font: Font = spec.fontName.isEmpty
-            ? .system(size: spec.fontSize * scale, weight: spec.fontWeight)
-            : .custom(spec.fontName, size: spec.fontSize * scale)
-        Text(spec.string.isEmpty ? " " : spec.string)
-            .font(font)
-            .fontWeight(spec.fontName.isEmpty ? spec.fontWeight : nil)
-            .tracking(spec.tracking * scale)
-            .lineSpacing(spec.lineSpacing * scale)
-            .multilineTextAlignment(spec.textAlignment)
-            .foregroundStyle(spec.color.color)
-            .frame(maxWidth: 880 * scale, alignment: spec.frameAlignment)
-            .fixedSize(horizontal: false, vertical: true)
+    private var color: Color { clock.tintColor?.color ?? .white }
+
+    private func font(_ s: CGFloat) -> Font {
+        switch clock.font {
+        case .serif: return .system(size: s, weight: .semibold, design: .serif)
+        case .mono: return .system(size: s, weight: .semibold, design: .monospaced)
+        case .rounded: return .system(size: s, weight: .semibold, design: .rounded)
+        case .soft: return .system(size: s, weight: .medium, design: .rounded)
+        case .chubby: return .system(size: s, weight: .heavy, design: .rounded)
+        case .system: return .system(size: s, weight: .semibold)
+        }
     }
 }
